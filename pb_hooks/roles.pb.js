@@ -30,6 +30,9 @@ onRecordCreateRequest((e) => {
   var __isSuper = false;
   try { __isSuper = e.hasSuperuserAuth() === true; } catch (err) { __isSuper = false; }
   if (__isSuper) {
+    // Суперпользователь создаёт напрямую, но bool-поля без значения по умолчанию
+    // false — иначе аккаунт окажется «деактивированным» сразу после создания.
+    e.record.set('is_active', true);
     e.next();
     return;
   }
