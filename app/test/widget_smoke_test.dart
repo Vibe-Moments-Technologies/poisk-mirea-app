@@ -753,8 +753,12 @@ void main() {
       // Формы из fetchSurveyForms тестового «сервера»: не посты.
       expect(find.text('Опрос о столовых'), findsOneWidget);
       expect(find.text('Анонимный опрос'), findsOneWidget);
-      // Метки анонимности — до входа в анкету. «Не анонимный» дважды:
-      // srv1 (открытый) и srv3 (закрытый) оба kind = survey.
+      // Тип публикации в верхней строке — ВСЕГДА «ОПРОС», анонимность
+      // не дублируется в.type: три видимые карточки дают три «ОПРОС».
+      expect(find.text('ОПРОС'), findsNWidgets(3));
+      expect(find.text('АНОНИМНЫЙ ОПРОС'), findsNothing);
+      // Метки анонимности — только в нижней строке метаданных.
+      // «Не анонимный» дважды: srv1 (открытый) и srv3 (закрытый) оба kind = survey.
       expect(find.text('Анонимный'), findsOneWidget);
       expect(find.text('Не анонимный'), findsNWidgets(2));
 
@@ -772,6 +776,52 @@ void main() {
 
       // Посты ленты на этой вкладке не показываются.
       expect(find.text('Осенняя ярмарка вакансий'), findsNothing);
+      expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
+    });
+
+    testWidgets('карточка завершённого опроса: бейдж не вылезает за границы на узком экране',
+        (tester) async {
+      // Регрессия верхнего ряда «тип + бейдж»: на 320 pt «Завершён»
+      // с иконкой замка обрезался правой границей карточки. Wrap переносит
+      // бейдж на следующую строку целиком, без обрезания.
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final c = await container(
+        profile: const StudentProfile(completed: true),
+        cache: [samplePost()],
+      );
+      addTearDown(c.dispose);
+
+      await tester.pumpWidget(wrap(c, const RootShell()));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Опросы'));
+      await tester.pumpAndSettle();
+
+      // Тип — только «ОПРОС», анонимность в верхнем ряду не дублируется.
+      expect(find.text('ОПРОС'), findsNWidgets(3));
+      expect(find.text('АНОНИМНЫЙ ОПРОС'), findsNothing);
+
+      final badge = find.text('Завершён');
+      expect(badge, findsOneWidget);
+      // Бейдж и его иконка должны быть внутри карточки.
+      final badgeRect = tester.getRect(badge);
+      final lockRect = tester.getRect(find.byIcon(Icons.lock_rounded));
+      // Граница карточки — её InkWell (совпадает с нарисованной карточкой).
+      final cardRect = tester.getRect(
+        find.ancestor(
+          of: badge,
+          matching: find.byType(InkWell),
+        ).first,
+      );
+      expect(badgeRect.right, lessThanOrEqualTo(cardRect.right),
+          reason: 'бейдж «Завершён» вылезает за правую границу карточки');
+      expect(lockRect.left, greaterThanOrEqualTo(cardRect.left),
+          reason: 'иконка замка вылезает за левую границу карточки');
+      expect(lockRect.right, lessThanOrEqualTo(cardRect.right),
+          reason: 'иконка замка вылезает за правую границу карточки');
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 

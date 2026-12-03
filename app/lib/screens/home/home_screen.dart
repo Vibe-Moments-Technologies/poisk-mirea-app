@@ -958,25 +958,27 @@ class _SurveyCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Строка типа: «ОПРОС» + срочность/завершение — как
-                    // у постовой карточки (тип + плашка в одну строку).
-                    Row(
+                    // Верхняя строка: ТОЛЬКО тип публикации и статус.
+                    // Wrap вместо Row: при узком экране бейдж «Завершён»
+                    // переносится на следующую строку целиком — не обрезается
+                    // правой границей карточки. Фиксированной ширины и
+                    // принудительного ellipsis нет: все элементы остаются
+                    // читаемыми на любом размере iPhone.
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        _SurveyTypeLabel(anon: anon),
+                        const _SurveyTypeLabel(),
                         if (finished)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: _pill(
-                              context,
-                              icon: Icons.lock_rounded,
-                              text: 'Завершён',
-                              color: AppColors.secondaryLight,
-                            ),
+                          _pill(
+                            context,
+                            icon: Icons.lock_rounded,
+                            text: 'Завершён',
+                            color: AppColors.secondaryLight,
                           )
-                        else
-                          Flexible(
-                            child: _SurveyUrgency(end: form.endDate),
-                          ),
+                        else if (form.endDate != null)
+                          _SurveyUrgency(end: form.endDate),
                       ],
                     ),
                     const SizedBox(height: 7),
@@ -1126,10 +1128,12 @@ class _SurveyCover extends StatelessWidget {
   }
 }
 
-/// «ОПРОС» / «АНОНИМНЫЙ ОПРОС» — точка + подпись, как тип у постов.
+/// Тип публикации: точка + «ОПРОС», как у постов.
+///
+/// Анонимность — свойство опроса, а не отдельный тип: она показывается
+/// ТОЛЬКО в нижней строке метаданных (глаз / перечёркнутый глаз).
 class _SurveyTypeLabel extends StatelessWidget {
-  const _SurveyTypeLabel({required this.anon});
-  final bool anon;
+  const _SurveyTypeLabel();
 
   @override
   Widget build(BuildContext context) {
@@ -1147,14 +1151,12 @@ class _SurveyTypeLabel extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         Text(
-          anon ? 'АНОНИМНЫЙ ОПРОС' : 'ОПРОС',
+          'ОПРОС',
           style: AppText.caption.copyWith(
             color: AppColors.secondaryLight,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.4,
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       ],
     );
@@ -1172,32 +1174,29 @@ class _SurveyUrgency extends StatelessWidget {
     final label = urgencyLabel(end);
     if (label == null) return const SizedBox.shrink();
 
-    return Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: AppColors.warning.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.bolt_rounded, size: 13, color: AppColors.warning),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                label,
-                style: AppText.caption.copyWith(
-                  color: AppColors.warning,
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.bolt_rounded, size: 13, color: AppColors.warning),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              style: AppText.caption.copyWith(
+                color: AppColors.warning,
+                fontWeight: FontWeight.w600,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
