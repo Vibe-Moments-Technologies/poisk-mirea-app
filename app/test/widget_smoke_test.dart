@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mirea_career/core/format.dart';
 import 'package:mirea_career/core/theme/app_theme.dart';
 import 'package:mirea_career/core/app_route.dart';
 import 'package:mirea_career/core/widgets/glass_back_button.dart';
@@ -2648,6 +2649,28 @@ void main() {
           isA<WideSwipeBackRoute<void>>());
       expect(await routeFor(TargetPlatform.android),
           isA<MaterialPageRoute<void>>());
+    });
+  });
+
+  group('Срочность', () {
+    test('показывается только в последние 7 дней, формат Nd Nh', () {
+      final now = DateTime.now();
+      // Больше недели — плашки нет (жалоба: у всех подряд подпись).
+      expect(urgencyLabel(now.add(const Duration(days: 10))), isNull);
+      expect(urgencyLabel(now.add(const Duration(days: 8))), isNull);
+      // В пределах недели — компактный отсчёт, без слова «Осталось».
+      final three = urgencyLabel(now.add(const Duration(days: 3, hours: 2)));
+      expect(three, isNotNull);
+      expect(three, matches(RegExp(r'^\d+d \d+h$')));
+      expect(three, isNot(contains('Осталось')));
+      // Часы и минуты, когда дней нет.
+      expect(
+        urgencyLabel(now.add(const Duration(hours: 2, minutes: 15))),
+        matches(RegExp(r'^2h \d+m$')),
+      );
+      // Прошедший дедлайн — плашки нет.
+      expect(urgencyLabel(now.subtract(const Duration(hours: 1))), isNull);
+      expect(urgencyLabel(null), isNull);
     });
   });
 }
