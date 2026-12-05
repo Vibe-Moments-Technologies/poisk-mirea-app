@@ -84,6 +84,12 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     // знает, что уже отправлено, и кнопка сразу показывает это.
     final filledForm =
         form != null && ref.watch(hasSubmittedProvider(post.id));
+    // «Открывал, но не отправил» — подсказка ТОЛЬКО у кнопки анкеты.
+    // На карточке ленты эту надпись убрали: она выглядела как системный
+    // мусор, налепленный поверх срочности (жалоба с устройства).
+    final formOpened = form != null &&
+        !filledForm &&
+        ref.watch(localStoreProvider).hasOpenedForm(form.id);
     // Завершённый опрос (закрыт в консоли или срок вышел): кнопка зовёт
     // посмотреть итог, а не пройти — FormScreen покажет result_text.
     final formFinished = form?.isFinished ?? false;
@@ -163,6 +169,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       _ApplyButton(
                           label: 'Перейти к регистрации',
                           onTap: () => _launchLink(link)),
+                    if (formOpened)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Вы открывали эту анкету, но не отправили',
+                          style: AppText.footnote.copyWith(
+                            color: AppColors.warning,
+                          ),
+                        ),
+                      ),
                     _FactsPanel(post: post),
                     if (post.description.trim().isNotEmpty) ...[
                       const SizedBox(height: 26),

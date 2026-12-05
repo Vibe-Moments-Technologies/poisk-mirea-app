@@ -1857,12 +1857,15 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Карточка помечена как отправленная.
-      expect(find.text('отправлено'), findsOneWidget);
+      // На карточке ленты метки «отправлено» больше нет — это был
+      // системный мусор, налепленный поверх срочности (жалоба).
+      expect(find.text('отправлено'), findsNothing);
 
       await tester.tap(find.text('Мероприятие заполнено'));
       await tester.pumpAndSettle();
 
+      // Метка «Анкета заполнена» осталась у кнопки в деталях.
+      expect(find.text('Анкета заполнена'), findsOneWidget);
       // Повторное прохождение не запрещено: можно открыть анкету.
       final action = find.text('Заполнить анкету');
       if (action.evaluate().isEmpty) {
@@ -1979,7 +1982,10 @@ void main() {
       expect(find.text('Офлайн'), findsOneWidget);
       expect(find.text('Вернадского, 78'), findsOneWidget);
       // Дедлайн близко — плашка срочности с числом и правильной формой.
-      expect(find.text('Осталось 3 дня'), findsOneWidget);
+      // Срочность — компактно «Nd Nh»; слово «Осталось» больше не пишем:
+      // длинная подпись не влезала в верхний ряд карточки.
+      expect(find.textContaining('3d'), findsOneWidget);
+      expect(find.textContaining('Осталось'), findsNothing);
       // Кнопки избранного в карточке намеренно нет: сохранение живёт
       // в закреплённой шапке деталей, а в списке избранного — свайп.
       expect(find.byTooltip('В избранное'), findsNothing);

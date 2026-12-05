@@ -33,18 +33,10 @@ class PostCard extends StatelessWidget {
     super.key,
     required this.post,
     required this.onTap,
-    this.filledForm = false,
-    this.formStatus,
   });
 
   final Post post;
   final VoidCallback onTap;
-
-  /// Анкета поста уже заполнена (история на устройстве).
-  final bool filledForm;
-
-  /// Статус взаимодействия с формой/опросом: 'sent' | 'opened' | null.
-  final String? formStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -61,11 +53,9 @@ class PostCard extends StatelessWidget {
         onTap: onTap,
         highlightColor: scheme.primary.withValues(alpha: 0.06),
         splashColor: scheme.primary.withValues(alpha: 0.08),
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               PostCover(
@@ -79,16 +69,14 @@ class PostCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Тип и срочность в одной строке: метка «Осталось N дней»
-                    // про то же решение «успею ли откликнуться», что и тип
-                    // предложения. Отдельной строкой внизу она читалась как
-                    // постскриптум и растягивала карточку.
+                    // Тип и срочность в одной строке: «Осталось N дней»
+                    // заменено на компактное «Nd Nh» — длинная подпись
+                    // не влезала и обрезалась (жалоба с устройства).
                     Row(
                       children: [
                         _TypeLabel(type: post.type),
                         // Сжимается плашка, а не тип: при нехватке места
-                        // обрезается хвост подписи, а число дней остаётся
-                        // видимым — оно в начале строки.
+                        // обрезается хвост подписи, а число остаётся видимым.
                         Flexible(child: _Urgency(end: post.endDate)),
                       ],
                     ),
@@ -116,20 +104,6 @@ class PostCard extends StatelessWidget {
               ),
             ],
           ),
-            ),
-            if (formStatus == 'sent' || formStatus == 'opened')
-              Positioned(
-                top: 10,
-                right: 10,
-                child: Text(
-                  formStatus == 'sent' ? 'отправлено' : 'не отправлено',
-                  style: AppText.caption.copyWith(
-                    color: formStatus == 'sent' ? AppColors.success : AppColors.danger,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-          ],
         ),
       ),
     );

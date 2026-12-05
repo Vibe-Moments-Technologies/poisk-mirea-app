@@ -273,20 +273,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             final postIndex =
                                 i - (!profile.hasAnswers && _tab == 'foryou' ? 1 : 0);
                             final pItem = posts[postIndex];
-                            final formId = pItem.form?.id ?? pItem.formId;
-                            String? formStatus;
-                            if (formId != null && formId.isNotEmpty) {
-                              final submitted = ref.watch(hasSubmittedFormProvider(formId)) ||
-                                  ref.watch(formSubmissionsProvider).any((x) => x.formId == formId || x.postId == pItem.id);
-                              final opened = ref.watch(localStoreProvider).hasOpenedForm(formId);
-                              formStatus = submitted ? 'sent' : (opened ? 'opened' : null);
-                            }
                             return RevealOnMount(
                               child: PostCard(
                                 post: pItem,
                                 onTap: () => _open(pItem),
-                                filledForm: formStatus == 'sent',
-                                formStatus: formStatus,
                               ),
                             );
                           },

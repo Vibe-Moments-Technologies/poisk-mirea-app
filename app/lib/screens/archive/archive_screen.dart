@@ -145,8 +145,6 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
                       child: PostCard(
                         post: posts[i],
                         onTap: () => _open(posts[i]),
-                        filledForm:
-                            ref.watch(hasSubmittedProvider(posts[i].id)),
                       ),
                     ),
                     if (i < posts.length - 1) const SizedBox(height: 10),

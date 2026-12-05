@@ -116,7 +116,6 @@ class _FavoritesListState extends ConsumerState<_FavoritesList> {
               onTap: () => Navigator.of(context).push(
                 appRoute(context, PostDetailScreen(post: post)),
               ),
-              filledForm: ref.watch(hasSubmittedProvider(post.id)),
             ),
           );
         },

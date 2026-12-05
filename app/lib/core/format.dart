@@ -71,25 +71,30 @@ String plural(int n, String one, String few, String many) {
   return many;
 }
 
-/// Подпись срочности: «Осталось 3 дня», «Осталось 5 часов»,
-/// «Заканчивается сегодня».
+/// Компактный обратный отсчёт до дедлайна: «3d 5h», «2h 15m», «45m».
 ///
-/// null — если дедлайна нет, он уже прошёл или до него больше недели:
-/// плашка «осталось 40 дней» не мотивирует, а только шумит.
+/// Формат Nd/Nh/Nm/Ns — один символ на единицу, без слов «Осталось N дней»:
+/// длинная подпись не влезала в верхнюю строку карточки и обрезалась.
+/// Показывается ВСЕГДА, пока дедлайн впереди (не только в последние
+/// 7 дней): студенту важно видеть срок и за месяц.
+/// null — если дедлайна нет или он уже прошёл.
 String? urgencyLabel(DateTime? end) {
   if (end == null) return null;
-  final diff = end.difference(DateTime.now());
-  if (diff.isNegative) return null;
-  if (diff.inDays > 7) return null;
-  if (diff.inDays >= 1) {
-    final d = diff.inDays;
-    return 'Осталось $d ${plural(d, 'день', 'дня', 'дней')}';
-  }
-  if (diff.inHours >= 1) {
-    final h = diff.inHours;
-    return 'Осталось $h ${plural(h, 'час', 'часа', 'часов')}';
-  }
-  return 'Заканчивается сегодня';
+  var left = end.difference(DateTime.now()).inSeconds;
+  if (left <= 0) return null;
+
+  final days = left ~/ 86400;
+  left %= 86400;
+  final hours = left ~/ 3600;
+  left %= 3600;
+  final minutes = left ~/ 60;
+  final seconds = left % 60;
+
+  // Крупные единицы + одна neighbourная для точности: «12d 3h», «5h 20m».
+  if (days > 0) return '${days}d ${hours}h';
+  if (hours > 0) return '${hours}h ${minutes}m';
+  if (minutes > 0) return '${minutes}m ${seconds}s';
+  return '${seconds}s';
 }
 
 /// Подпись для завершившегося: «Завершилось 3 дня назад».
