@@ -1518,6 +1518,8 @@ void main() {
             matching: find.byType(DropdownButtonFormField<String>),
           )
           .first;
+      await tester.ensureVisible(dropdownField);
+      await tester.pump();
       await tester.tap(dropdownField);
       await tester.pumpAndSettle();
       expect(find.text('Новичок'), findsOneWidget);

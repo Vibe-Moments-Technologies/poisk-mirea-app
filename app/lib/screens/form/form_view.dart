@@ -240,6 +240,15 @@ class _FormViewState extends ConsumerState<FormView> {
                   key: ValueKey('form-page-$_page'),
                   padding: EdgeInsets.fromLTRB(pad, 18, pad, 24),
                   children: [
+                    if (_page == 0) ...[
+                      Text(
+                        widget.form.title,
+                        style: AppText.title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 24),
+                    ],
                     for (var i = 0; i < _pageSteps.length; i++) ...[
                       _Question(
                         index: _numbering(i),

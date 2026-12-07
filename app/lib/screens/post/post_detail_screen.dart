@@ -129,7 +129,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                     _MetaRow(post: post),
                     const SizedBox(height: 12),
                     Text(post.title,
-                        style: AppText.largeTitle.copyWith(fontSize: 28)),
+                        style: AppText.largeTitle.copyWith(fontSize: 26)),
                     const SizedBox(height: 18),
                     _Organizer(post: post),
                     // Действие сразу после организатора: к этому моменту студент
@@ -220,21 +220,21 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
           Positioned(
             left: 0,
             right: 0,
-            top: 0,
-            child: Row(
-              children: [
-                GlassIconButton(
-                  icon: isFav ? Icons.star_rounded : Icons.star_border_rounded,
-                  color: isFav ? scheme.primary : Colors.white,
-                  tooltip: isFav ? 'Убрать из избранного' : 'В избранное',
-                  onTap: _toggleFavorite,
-                ),
-                const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: GlassBackButton(),
-                ),
-              ],
+            top: MediaQuery.viewPaddingOf(context).top + 8,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: pad),
+              child: Row(
+                children: [
+                  GlassIconButton(
+                    icon: isFav ? Icons.star_rounded : Icons.star_border_rounded,
+                    color: isFav ? scheme.primary : Colors.white,
+                    tooltip: isFav ? 'Убрать из избранного' : 'В избранное',
+                    onTap: _toggleFavorite,
+                  ),
+                  const Spacer(),
+                  const GlassBackButton(),
+                ],
+              ),
             ),
           ),
         ],

@@ -45,15 +45,15 @@ class AboutScreen extends StatelessWidget {
             child: Column(
               children: [
                 Container(
-                  width: 84,
-                  height: 84,
+                  width: 64,
+                  height: 64,
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Icon(
                     Icons.search_rounded,
-                    size: 40,
+                    size: 30,
                     color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
@@ -67,24 +67,15 @@ class AboutScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
           const _Section('О НАС'),
           Text(
-            '«Поиск МИРЭА» — проект команды Vibe Moments Technologies '
-            'совместно с университетом: мы собираем возможности '
-            'университета в одном месте. Вакансии, стажировки, стипендии и '
-            'события идут единой лентой — искать их по десятку каналов '
-            'и рассылок больше не нужно.',
-            style: AppText.body.copyWith(height: 1.5),
+            'Вакансии, стажировки, стипендии и события РТУ МИРЭА собраны '
+            'в одной ленте. Приложение создано Vibe Moments Technologies '
+            'совместно с университетом и работает без регистрации.',
+            style: AppText.body.copyWith(height: 1.4),
           ),
-          const SizedBox(height: 5),
-          Text(
-            'Карточки публикуют сотрудники университета и компаний-партнёров '
-            'после проверки. Приложение работает без регистрации: избранное '
-            'и профиль хранятся только на вашем устройстве.',
-            style: AppText.body.copyWith(height: 1.5),
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           const _Section('ПОДДЕРЖКА'),
           // Почта карьерного центра убрана (запрос пользователя): каналы
           // поддержки будут свои — бот в Telegram, сайт проекта, почта
@@ -101,7 +92,7 @@ class AboutScreen extends StatelessWidget {
               // «Написать в поддержку» (бот Telegram), «Сайт приложения».
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           SettingsGroup(
             children: [
               SettingsTile(
@@ -122,7 +113,7 @@ class AboutScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           Center(
             child: _Copyright(),
           ),

@@ -20,8 +20,8 @@ class AppColors {
   static const secondaryLight = Color(0xFF8E8E93);
 
   // тёмная
-  static const bgDark = Color(0xFF000000);
-  static const surfaceDark = Color(0xFF1C1C1E);
+  static const bgDark = Color(0xFF101114);
+  static const surfaceDark = Color(0xFF1B1D22);
   static const labelDark = Color(0xFFFFFFFF);
   static const secondaryDark = Color(0xFF8E8E93);
 
@@ -29,7 +29,7 @@ class AppColors {
   /// iOS systemGray5 для светлой темы и её тёмный аналог.
   static Color separator(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFF38383A)
+          ? const Color(0xFF2D2F34)
           : const Color(0xFFE5E5EA);
 
   /// Цвет бейджа по типу поста.
@@ -69,7 +69,7 @@ class AppColors {
 /// Радиусы (UI.md §1).
 class AppRadius {
   const AppRadius._();
-  static const card = 22.0;
+  static const card = 18.0;
   static const dock = 32.0;
   static const pill = 999.0;
   static const field = 14.0;
@@ -147,11 +147,11 @@ class AppShadows {
 /// Типографика SF-подобная: плотный трекинг у заголовков.
 class AppText {
   const AppText._();
-  static const largeTitle = TextStyle(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.8);
+  static const largeTitle = TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8);
   static const title = TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5);
   static const cardTitle = TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.25);
   static const section = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.4);
-  static const headline = TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.3);
+  static const headline = TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.3);
   static const body = TextStyle(fontSize: 16, fontWeight: FontWeight.w400);
   static const footnote = TextStyle(fontSize: 13, fontWeight: FontWeight.w400);
   static const caption = TextStyle(fontSize: 11, fontWeight: FontWeight.w500);
@@ -160,7 +160,7 @@ class AppText {
 /// Крупный заголовок экрана.
 ///
 /// Отдельный виджет, потому что длинные заголовки («Институт кибербезопасности»,
-/// «Поиск МИРЭА») на 32 pt не влезают на узкий экран: FittedBox уменьшает
+/// «Поиск МИРЭА») на 30 pt не влезают на узкий экран: FittedBox уменьшает
 /// кегль ровно настолько, чтобы строка не обрезалась и не переносилась.
 class ScreenTitle extends StatelessWidget {
   const ScreenTitle(this.text, {super.key});

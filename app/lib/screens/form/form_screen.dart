@@ -141,10 +141,6 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     // ответов (ручные не могут совпасть — шаги с таким id изъяты).
     answers.addAll(_prefilled);
 
-    // Обратное обучение: если студент заполнил ФИО/группу руками,
-    // запоминаем в профиль — следующая анкета не спросит их снова.
-    await _learnProfileFields(answers);
-
     final form = FormDefinition(
       id: widget.form.id,
       title: widget.form.title,
@@ -190,6 +186,9 @@ class _FormScreenState extends ConsumerState<FormScreen> {
       );
       return;
     }
+
+    // Запоминаем поля профиля только после успешной отправки анкеты.
+    await _learnProfileFields(answers);
 
     // История на устройстве: «Мои анкеты», метка «заполнено» на карточке
     // и блокировка повторного заполнения. Пишем снимок (заголовки поста
@@ -277,7 +276,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(form.title),
+        title: const Text('Анкета'),
         titleTextStyle: AppText.headline,
         leading: _BackButton(),
       ),
@@ -323,7 +322,7 @@ class _DoneScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(formTitle),
+        title: const Text('Результат'),
         titleTextStyle: AppText.headline,
         leading: _BackButton(),
       ),
@@ -333,6 +332,16 @@ class _DoneScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Text(
+                formTitle,
+                style: AppText.headline.copyWith(
+                  color: AppColors.secondaryLight,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 20),
               Icon(
                 Icons.check_circle_outline_rounded,
                 size: 64,
@@ -417,13 +426,20 @@ class _ClosedScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(formTitle),
+        title: const Text('Результат'),
         titleTextStyle: AppText.headline,
         leading: _BackButton(),
       ),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          Text(
+            formTitle,
+            style: AppText.title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 20),
           Center(
             child: Container(
               width: 88,

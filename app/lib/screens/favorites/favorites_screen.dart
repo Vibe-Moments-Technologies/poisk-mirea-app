@@ -108,7 +108,16 @@ class _FavoritesListState extends ConsumerState<_FavoritesList> {
               ref.read(favoritesProvider.notifier).toggle(post.id);
               ref.read(metricsProvider).registerFavorite(post.id, -1);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Убрано из избранного')),
+                SnackBar(
+                  content: const Text('Убрано из избранного'),
+                  action: SnackBarAction(
+                    label: 'Вернуть',
+                    onPressed: () {
+                      ref.read(favoritesProvider.notifier).toggle(post.id);
+                      ref.read(metricsProvider).registerFavorite(post.id, 1);
+                    },
+                  ),
+                ),
               );
             },
             child: PostCard(

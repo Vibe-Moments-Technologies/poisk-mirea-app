@@ -8,11 +8,9 @@ import 'post_image.dart';
 
 /// Размер превью в карточке ленты.
 ///
-/// Карточка намеренно крупная (превью 104, воздух 14): лента — главный экран
-/// приложения, и событие должно читаться с одного взгляда, а не выцарапываться
-/// из плотного списка. При превью 72 правая колонка получалась выше картинки
-/// и карточка выглядела «прижатой».
-const double _kThumb = 104;
+/// Компактная карточка с обложкой 88 dp: заголовок получает больше места,
+/// а в ленте одновременно видно больше предложений.
+const double _kThumb = 88;
 
 /// Карточка поста в ленте.
 ///
@@ -54,7 +52,7 @@ class PostCard extends StatelessWidget {
         highlightColor: scheme.primary.withValues(alpha: 0.06),
         splashColor: scheme.primary.withValues(alpha: 0.08),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -64,7 +62,7 @@ class PostCard extends StatelessWidget {
                 radius: AppRadius.thumb,
                 letter: true,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,7 +120,7 @@ class PostCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = AppColors.placeholder(Theme.of(context).brightness);
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -132,7 +130,7 @@ class PostCardSkeleton extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _block(color, _kThumb, _kThumb, AppRadius.thumb),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

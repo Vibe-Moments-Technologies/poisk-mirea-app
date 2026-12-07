@@ -113,6 +113,28 @@ class _RootShellState extends ConsumerState<RootShell>
               MoreScreen(),
             ],
           ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: GlassDock.totalHeight(context) + 24,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Theme.of(context)
+                          .scaffoldBackgroundColor
+                          .withValues(alpha: 0),
+                      Theme.of(context).scaffoldBackgroundColor,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
           // Отступ от системной панели задаётся ЗДЕСЬ, а не внутри дока:
           // с left+right+bottom у Positioned жёсткие ограничения, и внутренний
           // отступ растягивался, а док уезжал на home-indicator.

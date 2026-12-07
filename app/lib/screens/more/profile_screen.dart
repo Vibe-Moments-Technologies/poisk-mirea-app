@@ -139,11 +139,7 @@ class ProfileScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              'Профиль нужен, чтобы персонализировать ленту и подставлять '
-              'ФИО и группу в анкеты. Всё хранится локально, на этом '
-              'устройстве, без аккаунта — в никуда не отправляется. '
-              'Просмотры и избранное уходят на сервер обезличенно: '
-              'без имени и идентификаторов, только счётчики.',
+              'Данные профиля хранятся на устройстве и помогают настроить ленту.',
               style: AppText.footnote
                   .copyWith(color: AppColors.secondaryLight, height: 1.5),
               textAlign: TextAlign.center,
@@ -225,6 +221,7 @@ class ProfileScreen extends ConsumerWidget {
         ],
       ),
     );
+    controller.dispose();
     if (result == null || !context.mounted) return;
     await ref.read(profileProvider.notifier).save(apply(result));
   }
