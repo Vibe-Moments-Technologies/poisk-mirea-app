@@ -50,6 +50,8 @@ class _CatalogFiltersScreenState extends ConsumerState<CatalogFiltersScreen> {
     Widget section(String title, Widget child, {bool open = false}) => Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ExpansionTile(
+        shape: const RoundedRectangleBorder(side: BorderSide.none),
+        collapsedShape: const RoundedRectangleBorder(side: BorderSide.none),
         title: Text(title),
         initiallyExpanded: open,
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

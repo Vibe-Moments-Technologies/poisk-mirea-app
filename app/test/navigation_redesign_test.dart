@@ -11,6 +11,14 @@ import 'package:mirea_career/state/navigation_state.dart';
 import 'widget_smoke_test.dart' as fixture;
 
 void main() {
+  test('default dock has four student pages', () {
+    expect(normalizeDock(null), [
+      AppPage.feed,
+      AppPage.surveys,
+      AppPage.catalog,
+      AppPage.more,
+    ]);
+  });
   test(
     'dock normalizes duplicates, unknown pages and max five with fixed ends',
     () {
@@ -37,6 +45,24 @@ void main() {
     },
   );
 
+  testWidgets('wide back preserves horizontal gallery interaction', (tester) async {
+    var page = 0;
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(platform: TargetPlatform.iOS),
+      home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () => Navigator.of(context).push(
+        appRoute(context, Scaffold(body: Column(children: [
+          SizedBox(height: 200, child: PageView(onPageChanged: (i) => page = i,
+            children: const [Text('Image one'), Text('Image two')])),
+          const Expanded(child: Center(child: Text('Details gallery'))),
+        ])))), child: const Text('Open gallery'))))));
+    await tester.tap(find.text('Open gallery')); await tester.pumpAndSettle();
+    await tester.drag(find.byType(PageView), const Offset(-700, 0)); await tester.pumpAndSettle();
+    expect(page, 1); expect(find.text('Details gallery'), findsOneWidget);
+    final gesture = await tester.startGesture(const Offset(160, 450));
+    await gesture.moveBy(const Offset(650, 0)); await tester.pump(const Duration(milliseconds: 100));
+    await gesture.up(); await tester.pumpAndSettle();
+    expect(find.text('Details gallery'), findsNothing);
+  });
+
   testWidgets('dock edits persist and unpinned pages appear in More', (
     tester,
   ) async {
@@ -45,6 +71,8 @@ void main() {
     );
     addTearDown(c.dispose);
     await tester.pumpWidget(fixture.wrap(c, const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Док'));
     await tester.pumpAndSettle();
     final reorder = tester.widget<ReorderableListView>(
       find.byType(ReorderableListView),
@@ -100,14 +128,14 @@ void main() {
         original,
       );
       await tester.pumpAndSettle();
-      var gesture = await tester.startGesture(const Offset(1, 200));
+      var gesture = await tester.startGesture(const Offset(160, 200));
       await gesture.moveBy(const Offset(60, 0));
       await tester.pump(const Duration(milliseconds: 200));
       await gesture.moveBy(const Offset(-45, 0));
       await gesture.up();
       await tester.pumpAndSettle();
       expect(find.text('Details'), findsOneWidget);
-      gesture = await tester.startGesture(const Offset(1, 200));
+      gesture = await tester.startGesture(const Offset(160, 200));
       await gesture.moveBy(const Offset(650, 0));
       await tester.pump(const Duration(milliseconds: 100));
       await gesture.up();

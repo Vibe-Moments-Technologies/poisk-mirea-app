@@ -12,39 +12,14 @@ import '../../screens/form/form_screen.dart';
 class SurveyCard extends ConsumerWidget {
   const SurveyCard({super.key, required this.form});
   final FormDefinition form;
-
-  /// Размер превью — как у карточки поста: одинаковая геометрия,
-  /// лента опросов не выбивается из общего ритма.
-  static const double _thumb = 104;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final store = ref.watch(localStoreProvider);
-    final submitted =
-        ref.watch(hasSubmittedFormProvider(form.id)) ||
-        (store.profile.completed == false
-            ? false
-            : ref
-                  .watch(formSubmissionsProvider)
-                  .any((s) => s.formId == form.id));
-    // opened tracking is in LocalStore (not reactive provider), read directly
-    final opened = store.hasOpenedForm(form.id);
-    final status = submitted
-        ? _FormVisitStatus.sent
-        : opened
-        ? _FormVisitStatus.opened
-        : _FormVisitStatus.none;
-    final anon = form.isAnonSurvey;
-    final finished = form.isFinished;
-    final dim = finished;
-
+    final submitted = ref.watch(hasSubmittedFormProvider(form.id));
+    final opened = ref.watch(localStoreProvider).hasOpenedForm(form.id);
     return Material(
       color: scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        side: BorderSide(color: AppColors.separator(context)),
-      ),
+      borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
@@ -52,89 +27,93 @@ class SurveyCard extends ConsumerWidget {
           Navigator.of(context).push(appRoute(context, FormScreen(form: form)));
         },
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
+          padding: const EdgeInsets.all(16),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _SurveyCover(url: form.imageUrl, dim: dim, size: _thumb),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Верхняя строка: ТОЛЬКО тип публикации и статус.
-                    // Wrap вместо Row: при узком экране бейдж «Завершён»
-                    // переносится на следующую строку целиком — не обрезается
-                    // правой границей карточки. Фиксированной ширины и
-                    // принудительного ellipsis нет: все элементы остаются
-                    // читаемыми на любом размере iPhone.
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.fact_check_outlined,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(child: _SurveyTypeLabel()),
+                  if (form.isFinished)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        const _SurveyTypeLabel(),
-                        if (finished)
-                          _pill(
-                            context,
-                            icon: Icons.lock_rounded,
-                            text: 'Завершён',
-                            color: AppColors.secondaryLight,
-                          )
-                        else if (form.endDate != null)
-                          _SurveyUrgency(end: form.endDate),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      form.title,
-                      style: AppText.headline.copyWith(
-                        color: dim ? AppColors.secondaryLight : null,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    // Автор опроса (forms.author_name): компания или
-                    // человек, который составил опрос и отвечает за него.
-                    if ((form.authorName ?? '').trim().isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        form.authorName!.trim(),
-                        style: AppText.footnote.copyWith(
-                          color: AppColors.secondaryLight,
+                        Icon(
+                          Icons.lock_rounded,
+                          size: 14,
+                          color: scheme.onSurfaceVariant,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    // Факты: анонимность, срок, «Отвечено» — одна строка
-                    // с переносом, как _Facts у постов.
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 5,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        _fact(
-                          context,
-                          anon
-                              ? Icons.visibility_off_rounded
-                              : Icons.visibility_rounded,
-                          anon ? 'Анонимный' : 'Не анонимный',
-                        ),
-                        // Срок — только у открытых: «до 15 ноября».
-                        if (!finished && form.endDate != null)
-                          _fact(
-                            context,
-                            Icons.event_rounded,
-                            'до ${dateShort(form.endDate!)}',
-                          ),
-                        if (status != _FormVisitStatus.none)
-                          _FormStatusLabel(status: status),
+                        const SizedBox(width: 4),
+                        const Text('Завершён', style: AppText.caption),
                       ],
-                    ),
-                  ],
+                    )
+                  else
+                    _SurveyUrgency(end: form.endDate),
+                ],
+              ),
+              if ((form.imageUrl ?? '').isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 144,
+                  width: double.infinity,
+                  child: _SurveyCover(
+                    url: form.imageUrl,
+                    dim: form.isFinished,
+                    size: double.infinity,
+                  ),
                 ),
+              ],
+              const SizedBox(height: 14),
+              Text(
+                form.title,
+                style: AppText.headline,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if ((form.authorName ?? '').isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  form.authorName!,
+                  style: AppText.footnote.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    form.isAnonSurvey ? 'Анонимный' : 'Не анонимный',
+                    style: AppText.caption.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (!form.isFinished && form.endDate != null)
+                    Text(
+                      'до ${dateShort(form.endDate!)}',
+                      style: AppText.caption,
+                    ),
+                  if (submitted || opened)
+                    _FormStatusLabel(
+                      status: submitted
+                          ? _FormVisitStatus.sent
+                          : _FormVisitStatus.opened,
+                    ),
+                ],
               ),
             ],
           ),
@@ -142,53 +121,8 @@ class SurveyCard extends ConsumerWidget {
       ),
     );
   }
-
-  Widget _fact(BuildContext context, IconData icon, String text) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 13, color: AppColors.secondaryLight),
-      const SizedBox(width: 4),
-      Flexible(
-        child: Text(
-          text,
-          style: AppText.caption.copyWith(color: AppColors.secondaryLight),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    ],
-  );
-
-  Widget _pill(
-    BuildContext context, {
-    required IconData icon,
-    required String text,
-    required Color color,
-  }) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: AppText.caption.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
-/// Обложка опроса: картинка из forms.image или заглушка (иконка опроса
-/// на нейтральной поверхности) — галереи у опросов нет, одна картинка.
 class _SurveyCover extends StatelessWidget {
   const _SurveyCover({required this.url, required this.dim, this.size});
 
@@ -307,7 +241,7 @@ class _SurveyUrgency extends StatelessWidget {
   }
 }
 
-enum _FormVisitStatus { none, opened, sent }
+enum _FormVisitStatus { opened, sent }
 
 class _FormStatusLabel extends StatelessWidget {
   const _FormStatusLabel({required this.status});

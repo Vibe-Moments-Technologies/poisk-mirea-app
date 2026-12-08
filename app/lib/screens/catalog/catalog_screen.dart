@@ -7,6 +7,7 @@ import '../../core/app_route.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pinned_header_screen.dart';
 import '../../core/widgets/screen_header.dart';
+import '../../core/widgets/search_overlay.dart';
 import '../../core/widgets/post_card.dart';
 import '../../core/widgets/survey_card.dart';
 import '../../data/models.dart';
@@ -32,7 +33,8 @@ class CatalogScreen extends ConsumerStatefulWidget {
 class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   late FeedFilters _filters;
   late final TextEditingController _search;
-  final _focus = FocusNode();
+  bool _searchOpen = false;
+  void _openSearch() => setState(() => _searchOpen = true);
   Timer? _debounce;
   List<Post> _posts = [];
   bool _loading = true;
@@ -45,12 +47,12 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final saved = ref.read(localStoreProvider).catalogState;
     _filters = saved == null
         ? const FeedFilters()
-        : FeedFilters.fromJson(saved);
+        : FeedFilters.fromJson(saved).copyWith(query: '');
     _search = TextEditingController(text: _filters.query);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _load();
-      if (widget.startSearch) _focus.requestFocus();
+      if (widget.startSearch) _openSearch();
     });
   }
 
@@ -58,7 +60,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
-    _focus.dispose();
+
     super.dispose();
   }
 
@@ -100,7 +102,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }
 
   Future<void> _filter() async {
-    _focus.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     _debounce?.cancel();
     setState(() => _filters = _filters.copyWith(query: _search.text));
     _save();
@@ -129,7 +131,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(catalogSearchProvider, (_, _) => _focus.requestFocus());
+    ref.listen(catalogSearchProvider, (_, _) => _openSearch());
     final formsState = ref.watch(surveyFormsProvider);
     final forms = (formsState.value ?? <FormDefinition>[])
         .where((f) => matchesSurveyFilters(f, _filters))
@@ -143,137 +145,134 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final pad = AppInsets.horizontal(MediaQuery.sizeOf(context).width);
     final active = _filters.copyWith(query: '').activeCount;
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: PinnedHeaderScreen(
-          title: 'Каталог',
-          showBack: widget.showBack,
-          onRefresh: _refresh,
-          actions: [
-            HeaderAction(
-              icon: Icons.tune_rounded,
-              tooltip: 'Фильтры',
-              active: active > 0,
-              onTap: _filter,
-            ),
-          ],
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(pad, 8, pad, 12),
-                child: TextField(
-                  controller: _search,
-                  focusNode: _focus,
-                  onChanged: _query,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (value) {
-                    _debounce?.cancel();
-                    setState(() => _filters = _filters.copyWith(query: value));
-                    _save();
-                    _focus.unfocus();
-                  },
-                  onTapOutside: (_) => _focus.unfocus(),
-                  decoration: InputDecoration(
-                    hintText: 'События, вакансии, опросы',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _search,
-                      builder: (_, value, _) => value.text.isEmpty
-                          ? const SizedBox.shrink()
-                          : IconButton(
-                              tooltip: 'Очистить поиск',
-                              icon: const Icon(Icons.close),
-                              onPressed: () {
-                                _search.clear();
-                                _query('');
-                              },
-                            ),
+      body: Stack(
+        children: [
+          RefreshIndicator(
+            onRefresh: _refresh,
+            child: PinnedHeaderScreen(
+              title: 'Каталог',
+              showBack: widget.showBack,
+              onRefresh: _refresh,
+              actions: [
+                HeaderAction(
+                  icon: Icons.search_rounded,
+                  tooltip: 'Поиск',
+                  onTap: _openSearch,
+                ),
+                HeaderAction(
+                  icon: Icons.tune_rounded,
+                  tooltip: 'Фильтры',
+                  active: active > 0,
+                  onTap: _filter,
+                ),
+              ],
+              slivers: [
+                if (active > 0)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: pad),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text('Фильтров: $active')),
+                          TextButton(
+                            onPressed: () {
+                              final reload = _filters.showArchived;
+                              setState(
+                                () =>
+                                    _filters = FeedFilters(query: _search.text),
+                              );
+                              _save();
+                              if (reload) _load();
+                            },
+                            child: const Text('Сбросить'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            if (active > 0)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: pad),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text('Фильтров: $active')),
-                      TextButton(
-                        onPressed: () {
-                          final reload = _filters.showArchived;
-                          setState(
-                            () => _filters = FeedFilters(query: _search.text),
-                          );
-                          _save();
-                          if (reload) _load();
-                        },
-                        child: const Text('Сбросить'),
+                if (_failed)
+                  SliverToBoxAdapter(
+                    child: TextButton(
+                      onPressed: _load,
+                      child: const Text(
+                        'Не удалось загрузить каталог. Повторить',
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-            if (_failed)
-              SliverToBoxAdapter(
-                child: TextButton(
-                  onPressed: _load,
-                  child: const Text('Не удалось загрузить каталог. Повторить'),
-                ),
-              ),
-            if (_loading)
-              const SliverToBoxAdapter(child: LinearProgressIndicator()),
-            if (!_loading)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(pad, 4, pad, 12),
-                  child: Text(
-                    'Найдено: ${posts.length + forms.length}',
-                    style: AppText.footnote,
+                if (_loading)
+                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                if (!_loading)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(pad, 4, pad, 12),
+                      child: Text(
+                        'Найдено: ${posts.length + forms.length}',
+                        style: AppText.footnote,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: pad),
-              sliver: SliverList.separated(
-                itemCount: posts.length + forms.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (_, i) {
-                  if (i >= posts.length) {
-                    return SurveyCard(form: forms[i - posts.length]);
-                  }
-                  final post = posts[i];
-                  return PostCard(
-                    post: post,
-                    typeTitle: contentTypeTitle(types, post.type),
-                    onTap: () {
-                      _focus.unfocus();
-                      Navigator.of(
-                        context,
-                      ).push(appRoute(context, PostDetailScreen(post: post)));
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: pad),
+                  sliver: SliverList.separated(
+                    itemCount: posts.length + forms.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (_, i) {
+                      if (i >= posts.length) {
+                        return SurveyCard(form: forms[i - posts.length]);
+                      }
+                      final post = posts[i];
+                      return PostCard(
+                        post: post,
+                        typeTitle: contentTypeTitle(types, post.type),
+                        onTap: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          Navigator.of(context).push(
+                            appRoute(context, PostDetailScreen(post: post)),
+                          );
+                        },
+                      );
                     },
-                  );
-                },
-              ),
-            ),
-            if (!_loading &&
-                !_failed &&
-                !formsState.isLoading &&
-                posts.isEmpty &&
-                forms.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Text(
-                    'Ничего не найдено. Измените запрос или сбросьте фильтры.',
-                    textAlign: TextAlign.center,
                   ),
                 ),
-              ),
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          ],
-        ),
+                if (!_loading &&
+                    !_failed &&
+                    !formsState.isLoading &&
+                    posts.isEmpty &&
+                    forms.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Text(
+                        'Ничего не найдено. Измените запрос или сбросьте фильтры.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
+              ],
+            ),
+          ),
+          SearchOverlay(
+            open: _searchOpen,
+            controller: _search,
+            onChanged: _query,
+            onClose: () {
+              closeSearch();
+              _debounce?.cancel();
+              _search.clear();
+              setState(() {
+                _searchOpen = false;
+                _filters = _filters.copyWith(query: '');
+              });
+              _save();
+            },
+            onSubmitted: (value) {
+              _debounce?.cancel();
+              setState(() => _filters = _filters.copyWith(query: value));
+              _save();
+            },
+          ),
+        ],
       ),
     );
   }

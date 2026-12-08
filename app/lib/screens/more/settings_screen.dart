@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_route.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_scroll.dart';
 import '../../core/widgets/glass_back_button.dart';
@@ -13,7 +14,8 @@ import '../../state/navigation_state.dart';
 /// Отдельный экран (раньше всё лежало в «Ещё» вперемешку с профилем):
 /// так «Ещё» остаётся коротким списком, а редкие действия не мозолят глаза.
 class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.section});
+  final String? section;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -22,7 +24,7 @@ class SettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const ScreenTitle('Настройки'),
+        title: ScreenTitle(section ?? 'Настройки'),
         centerTitle: false,
         leading: const GlassBackButton(),
       ),
@@ -35,47 +37,76 @@ class SettingsScreen extends ConsumerWidget {
           AppInsets.screenBottom(context),
         ),
         children: [
-          const _GroupTitle('Док'),
-          const _DockEditor(),
-          const SizedBox(height: 24),
-          const _GroupTitle('Оформление'),
-          // RadioGroup управляет выбором на уровне группы: сами плитки
-          // в новом Flutter не принимают groupValue/onChanged.
-          RadioGroup<ThemeMode>(
-            groupValue: themeMode,
-            onChanged: (v) {
-              if (v != null) ref.read(themeModeProvider.notifier).set(v);
-            },
-            child: const SettingsGroup(
-              children: [
-                _ThemeTile(ThemeMode.system, 'Как в системе'),
-                _ThemeTile(ThemeMode.light, 'Светлая'),
-                _ThemeTile(ThemeMode.dark, 'Тёмная'),
+          if (section == null) ...[
+            for (final item in const [
+              ('Док', Icons.widgets_outlined, 'Кнопки и их порядок'),
+              (
+                'Оформление',
+                Icons.palette_outlined,
+                'Системная, светлая и тёмная тема',
+              ),
+              (
+                'Данные и приватность',
+                Icons.shield_outlined,
+                'Что хранится и передаётся',
+              ),
+            ])
+              ListTile(
+                leading: Icon(item.$2),
+                title: Text(item.$1),
+                subtitle: Text(item.$3),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context)
+                    .push(appRoute(context, SettingsScreen(section: item.$1))),
+              ),
+          ],
+          if (section == 'Док') ...[
+            const _GroupTitle('Док'),
+            const _DockEditor(),
+            const SizedBox(height: 24),
+          ],
+          if (section == 'Оформление') ...[
+            const _GroupTitle('Оформление'),
+            // RadioGroup управляет выбором на уровне группы: сами плитки
+            // в новом Flutter не принимают groupValue/onChanged.
+            RadioGroup<ThemeMode>(
+              groupValue: themeMode,
+              onChanged: (v) {
+                if (v != null) ref.read(themeModeProvider.notifier).set(v);
+              },
+              child: const SettingsGroup(
+                children: [
+                  _ThemeTile(ThemeMode.system, 'Как в системе'),
+                  _ThemeTile(ThemeMode.light, 'Светлая'),
+                  _ThemeTile(ThemeMode.dark, 'Тёмная'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+          if (section == 'Данные и приватность') ...[
+            const _GroupTitle('Данные и приватность'),
+            SettingsGroup(
+              children: const [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  child: Text(
+                    'Профиль и избранное остаются на устройстве. Если вы '
+                    'отправляете анкету, введённые ответы передаются её автору. '
+                    'Для обезличенных счётчиков приложение использует случайный '
+                    'идентификатор устройства.',
+                    style: AppText.footnote,
+                  ),
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: 24),
-          const _GroupTitle('Данные и приватность'),
-          SettingsGroup(
-            children: const [
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: Text(
-                  'Профиль и избранное остаются на устройстве. Если вы '
-                  'отправляете анкету, введённые ответы передаются её автору. '
-                  'Для обезличенных счётчиков приложение использует случайный '
-                  'идентификатор устройства.',
-                  style: AppText.footnote,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          // Сброс локальных данных убран по просьбе владельца: студенту
-          // незачем стирать профиль/избранное из приложения, а отладочные
-          // сценарии решаются переустановкой. «О приложении» переехал
-          // в «Ещё» — редкое действие не место в настройках.
-          const SizedBox(height: 8),
+            const SizedBox(height: 24),
+            // Сброс локальных данных убран по просьбе владельца: студенту
+            // незачем стирать профиль/избранное из приложения, а отладочные
+            // сценарии решаются переустановкой. «О приложении» переехал
+            // в «Ещё» — редкое действие не место в настройках.
+            const SizedBox(height: 8),
+          ],
         ],
       ),
     );

@@ -29,7 +29,7 @@ class PostCard extends StatelessWidget {
           if (post.startDate != null) Text(dateShort(post.startDate!),
             style: theme.textTheme.labelMedium?.copyWith(color: muted)),
         ]),
-        if (!career && (post.imageUrl ?? '').isNotEmpty) ...[
+        if ((post.imageUrl ?? '').isNotEmpty) ...[
           const SizedBox(height: 12),
           AspectRatio(aspectRatio: 2.25, child: PostCover(post: post, size: null, radius: 12)),
         ],

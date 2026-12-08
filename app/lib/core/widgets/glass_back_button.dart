@@ -18,18 +18,12 @@ class GlassIconButton extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(6),
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          shape: CircleBorder(side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-          child: IconButton(
-            icon: Icon(icon, size: 22, color: color ?? Theme.of(context).colorScheme.onSurface),
-            onPressed: onTap,
-            tooltip: tooltip,
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => IconButton.filledTonal(
+    style: IconButton.styleFrom(fixedSize: const Size(44, 44), padding: EdgeInsets.zero,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      foregroundColor: color ?? Theme.of(context).colorScheme.onSurface),
+    icon: Icon(icon, size: 24), onPressed: onTap, tooltip: tooltip,
+  );
 }
 
 /// Общая кнопка возврата на предыдущую страницу.

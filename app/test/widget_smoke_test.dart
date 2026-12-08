@@ -42,6 +42,8 @@ Future<ProviderContainer> container({
 }) async {
   SharedPreferences.setMockInitialValues({});
   final store = await LocalStore.open();
+  // Exercise a customized dock with Saved pinned; default order has its own test.
+  await store.saveDockPages(['feed', 'catalog', 'surveys', 'saved', 'more']);
   if (profile != null) await store.saveProfile(profile);
   if (cache != null) await store.saveFeedCache(cache);
 
@@ -358,7 +360,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.grid_view_outlined).last);
+      await tester.tap(find.byIcon(Icons.widgets_outlined).last);
       await tester.pumpAndSettle();
 
       expect(find.text('Другое'), findsWidgets);
@@ -684,7 +686,7 @@ void main() {
       await tester.tap(find.text('Каталог'));
       await tester.pumpAndSettle();
       expect(find.byType(CatalogScreen), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       expect(tester.testTextInput.isVisible, isFalse);
       expect(frameworkErrors, isEmpty);
     });
@@ -1816,7 +1818,7 @@ void main() {
       // Дедлайн близко — плашка срочности с числом и правильной формой.
       // Срочность — компактно «Nd Nh»; слово «Осталось» больше не пишем:
       // длинная подпись не влезала в верхний ряд карточки.
-      expect(find.textContaining('3d'), findsOneWidget);
+      expect(find.textContaining('3д'), findsOneWidget);
       expect(find.textContaining('Осталось'), findsNothing);
       // Кнопки избранного в карточке намеренно нет: сохранение живёт
       // в закреплённой шапке деталей, а в списке избранного — свайп.
@@ -2157,7 +2159,7 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 350));
       expect(tester.testTextInput.isVisible, isFalse);
-      await tester.tap(find.byTooltip('Очистить поиск'));
+      await tester.tap(find.byTooltip('Закрыть поиск'));
       await tester.pump(const Duration(milliseconds: 220));
       expect(find.text('Осенняя ярмарка вакансий'), findsOneWidget);
       expect(frameworkErrors, isEmpty);
@@ -2334,7 +2336,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.grid_view_outlined).last);
+      await tester.tap(find.byIcon(Icons.widgets_outlined).last);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Архив'));
@@ -2364,7 +2366,7 @@ void main() {
       expect(find.text('Осенняя ярмарка вакансий'), findsOneWidget);
 
       // Уходим в «Сервисы» → Архив.
-      await tester.tap(find.byIcon(Icons.grid_view_outlined).last);
+      await tester.tap(find.byIcon(Icons.widgets_outlined).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Архив'));
       await tester.pumpAndSettle();
@@ -2424,12 +2426,12 @@ void main() {
       // В пределах недели — компактный отсчёт, без слова «Осталось».
       final three = urgencyLabel(now.add(const Duration(days: 3, hours: 2)));
       expect(three, isNotNull);
-      expect(three, matches(RegExp(r'^\d+d \d+h$')));
+      expect(three, matches(RegExp(r'^\d+д$')));
       expect(three, isNot(contains('Осталось')));
       // Часы и минуты, когда дней нет.
       expect(
         urgencyLabel(now.add(const Duration(hours: 2, minutes: 15))),
-        matches(RegExp(r'^2h \d+m$')),
+        matches(RegExp(r'^2ч$')),
       );
       // Прошедший дедлайн — плашки нет.
       expect(urgencyLabel(now.subtract(const Duration(hours: 1))), isNull);

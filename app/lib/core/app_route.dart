@@ -29,16 +29,58 @@ class _AppCupertinoRoute<T> extends CupertinoPageRoute<T> {
   @override
   DelegatedTransitionBuilder? get delegatedTransition =>
       (_, _, _, _, child) => child;
+  bool _dragging = false;
+  double _width = 1;
   @override
   Widget buildTransitions(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => super.buildTransitions(
-    context,
-    animation,
-    const AlwaysStoppedAnimation<double>(0),
-    child,
-  );
+  ) {
+    _width = MediaQuery.sizeOf(context).width;
+    return CupertinoPageTransition(
+      primaryRouteAnimation: animation,
+      secondaryRouteAnimation: const AlwaysStoppedAnimation<double>(0),
+      linearTransition: popGestureInProgress,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: (_) {
+          if (!popGestureEnabled) return;
+          _dragging = true;
+          navigator!.didStartUserGesture();
+        },
+        onHorizontalDragUpdate: (details) {
+          if (_dragging) controller!.value -= details.delta.dx / _width;
+        },
+        onHorizontalDragEnd: (details) =>
+            _finish(details.velocity.pixelsPerSecond.dx),
+        onHorizontalDragCancel: () => _finish(0),
+        child: child,
+      ),
+    );
+  }
+
+  Future<void> _finish(double velocity) async {
+    if (!_dragging) return;
+    _dragging = false;
+    final nav = navigator!;
+    final pop = velocity > 700 || (velocity >= -700 && controller!.value < .5);
+    try {
+      if (pop) {
+        nav.pop();
+        await controller!
+            .animateBack(0, duration: const Duration(milliseconds: 220))
+            .orCancel;
+      } else {
+        await controller!
+            .animateTo(1, duration: const Duration(milliseconds: 220))
+            .orCancel;
+      }
+    } catch (_) {
+      // A replacement route may dispose its animation during the gesture.
+    } finally {
+      if (nav.mounted) nav.didStopUserGesture();
+    }
+  }
 }

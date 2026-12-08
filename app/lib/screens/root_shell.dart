@@ -61,6 +61,7 @@ class _RootShellState extends ConsumerState<RootShell> {
         AppPage.more => MoreScreen(onOpen: _open),
       };
   void _open(AppPage page, {bool search = false}) {
+    FocusManager.instance.primaryFocus?.unfocus();
     final dock = ref.read(dockProvider);
     if (!dock.contains(page)) {
       Navigator.of(
@@ -140,8 +141,20 @@ class _RootShellState extends ConsumerState<RootShell> {
           destinations: [
             for (final page in dock)
               NavigationDestination(
-                icon: Icon(page.icon),
-                selectedIcon: Icon(page.selectedIcon),
+                icon: AnimatedScale(
+                  scale: page == selected ? 1.12 : 1,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 240),
+                  curve: Curves.easeOutBack,
+                  child: AnimatedRotation(
+                    turns: page == selected ? 0 : -.025,
+                    duration: const Duration(milliseconds: 240),
+                    child: Icon(
+                      page == selected ? page.selectedIcon : page.icon,
+                    ),
+                  ),
+                ),
                 label: page.dockLabel,
                 tooltip: page.label,
               ),

@@ -4,14 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'providers.dart';
 
 enum AppPage {
-  feed('Лента', Icons.explore_outlined, Icons.explore),
-  catalog('Каталог', Icons.search_rounded, Icons.manage_search_rounded),
-  surveys('Опросы', Icons.poll_outlined, Icons.poll),
+  feed('Лента', Icons.auto_awesome_outlined, Icons.auto_awesome),
+  catalog('Каталог', Icons.library_books_outlined, Icons.library_books_rounded),
+  surveys('Опросы', Icons.fact_check_outlined, Icons.fact_check_rounded),
   saved('Сохранённое', Icons.bookmark_border, Icons.bookmark),
   calendar('Календарь', Icons.calendar_month_outlined, Icons.calendar_month),
   archive('Архив', Icons.history, Icons.history),
   organizations('Организации', Icons.apartment_outlined, Icons.apartment),
-  more('Другое', Icons.grid_view_outlined, Icons.grid_view_rounded);
+  more('Другое', Icons.widgets_outlined, Icons.widgets_rounded);
 
   const AppPage(this.label, this.icon, this.selectedIcon);
   final String label;
@@ -27,7 +27,7 @@ enum AppPage {
 
 List<AppPage> normalizeDock(Iterable<String>? names) {
   final middle = <AppPage>[];
-  for (final name in names ?? ['catalog', 'surveys', 'saved']) {
+  for (final name in names ?? ['surveys', 'catalog']) {
     final page = AppPage.values.where((p) => p.name == name).firstOrNull;
     if (page != null &&
         !page.fixed &&
