@@ -148,15 +148,14 @@ jobs:
             --dart-define=SENTRY_DIST=$SENTRY_DIST
 
       - name: 🕯️ Upload debug symbols to Sentry
-        # Читаемый stack trace вместо <unknown>. continue-on-error: secrets
-        # нельзя проверять в if, а плагин падает без токена.
+        # Symbol upload is optional; missing credentials are reported explicitly.
         continue-on-error: true
         working-directory: app
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_RELEASE: ${{ needs.resolve.outputs.version }}
           SENTRY_DIST: ${{ needs.resolve.outputs.build_id }}
-        run: dart run sentry_dart_plugin
+        run: bash ../tools/upload_sentry_symbols.sh
       - name: 🧹 Remove keystore
         if: always()
         working-directory: app/android
@@ -225,15 +224,14 @@ jobs:
             --dart-define=SENTRY_DIST=$SENTRY_DIST
 
       - name: 🕯️ Upload debug symbols to Sentry
-        # Читаемый stack trace вместо <unknown>. continue-on-error: secrets
-        # нельзя проверять в `if`, а плагин падает без токена.
+        # Symbol upload is optional; missing credentials are reported explicitly.
         continue-on-error: true
         working-directory: app
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_RELEASE: ${{ needs.resolve.outputs.version }}
           SENTRY_DIST: ${{ needs.resolve.outputs.build_id }}
-        run: dart run sentry_dart_plugin
+        run: bash ../tools/upload_sentry_symbols.sh
       - name: 📦 Package unsigned IPA
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
