@@ -1,307 +1,74 @@
 import 'package:flutter/material.dart';
-
 import '../../data/catalogs.dart';
 import '../../data/models.dart';
 import '../format.dart';
 import '../theme/app_theme.dart';
+import 'content_card.dart';
 import 'post_image.dart';
 
-/// Размер превью в карточке ленты.
-///
-/// Компактная карточка с обложкой 88 dp: заголовок получает больше места,
-/// а в ленте одновременно видно больше предложений.
-const double _kThumb = 88;
-
-/// Карточка поста в ленте.
-///
-/// Структура: превью слева, справа — тип, заголовок, организатор и короткая
-/// строка фактов (дата · формат · кампус). Если дедлайн близко, добавляется
-/// плашка срочности: это единственное, что в ленте окрашено предупреждающим.
-///
-/// Кнопки избранного здесь нет. Карточка ведёт на детали, а там избранное
-/// живёт в закреплённой шапке — сохранить можно не листая обратно. Дубль
-/// в ленте забирал место у заголовка и ловил случайные нажатия при прокрутке;
-/// из самого списка избранного пост убирается свайпом.
-///
-/// Приоритет (is_featured) на карточке никак не рисуется: он влияет только
-/// на порядок в списке (`priorityFirst`). Метка и обводка делали из карточки
-/// «особый тип», которого на самом деле нет.
+/// Title and facts use the full width; the cover never squeezes the title.
 class PostCard extends StatelessWidget {
-  const PostCard({
-    super.key,
-    required this.post,
-    required this.onTap,
-  });
-
+  const PostCard({super.key, required this.post, required this.onTap, this.typeTitle});
   final Post post;
   final VoidCallback onTap;
-
+  final String? typeTitle;
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Material(
-      color: scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        side: BorderSide(color: AppColors.separator(context)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        highlightColor: scheme.primary.withValues(alpha: 0.06),
-        splashColor: scheme.primary.withValues(alpha: 0.08),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PostCover(
-                post: post,
-                size: _kThumb,
-                radius: AppRadius.thumb,
-                letter: true,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Тип и срочность в одной строке: «Осталось N дней»
-                    // заменено на компактное «Nd Nh» — длинная подпись
-                    // не влезала и обрезалась (жалоба с устройства).
-                    Row(
-                      children: [
-                        _TypeLabel(type: post.type),
-                        // Сжимается плашка, а не тип: при нехватке места
-                        // обрезается хвост подписи, а число остаётся видимым.
-                        Flexible(child: _Urgency(end: post.endDate)),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      post.title,
-                      style: AppText.headline,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if ((post.authorLabel ?? '').trim().isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        post.authorLabel!.trim(),
-                        style: AppText.footnote
-                            .copyWith(color: AppColors.secondaryLight),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-
-                    _Facts(post: post),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final theme = Theme.of(context);
+    final career = post.type == 'vacancy' || post.type == 'internship';
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return ContentCard(onTap: onTap, child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Icon(career ? Icons.work_outline : Icons.event_outlined,
+            size: 18, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          Expanded(child: Text(typeTitle ?? Catalogs.postTypeTitle(post.type),
+            style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary))),
+          if (post.startDate != null) Text(dateShort(post.startDate!),
+            style: theme.textTheme.labelMedium?.copyWith(color: muted)),
+        ]),
+        if (!career && (post.imageUrl ?? '').isNotEmpty) ...[
+          const SizedBox(height: 12),
+          AspectRatio(aspectRatio: 2.25, child: PostCover(post: post, size: null, radius: 12)),
+        ],
+        const SizedBox(height: 12),
+        Text(post.title, style: theme.textTheme.titleMedium?.copyWith(
+          fontSize: 18, fontWeight: FontWeight.w600, height: 1.3), maxLines: 3, overflow: TextOverflow.ellipsis),
+        if ((post.authorLabel ?? '').isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(post.authorLabel!, style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+        const SizedBox(height: 14),
+        Wrap(spacing: 12, runSpacing: 6, children: [
+          if (Catalogs.formats[post.format] != null)
+            Text(Catalogs.formats[post.format]!, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+          if (post.campuses.isNotEmpty)
+            Text(Catalogs.campusTitle(post.campuses.first), style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+          if (urgencyLabel(post.endDate) != null)
+            Text('До окончания ${urgencyLabel(post.endDate)}', style: theme.textTheme.bodySmall?.copyWith(color: AppColors.warning)),
+        ]),
+      ],
+    ));
   }
 }
 
-/// Заглушка на время первой загрузки.
-///
-/// Без неё экран показывал «Пока ничего нет», пока посты ещё ехали из сети —
-/// выглядело как пустой каталог, а потом контент появлялся скачком.
-/// Повторяет геометрию настоящей карточки, чтобы список не «прыгал».
 class PostCardSkeleton extends StatelessWidget {
   const PostCardSkeleton({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    final color = AppColors.placeholder(Theme.of(context).brightness);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.separator(context)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _block(color, _kThumb, _kThumb, AppRadius.thumb),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _block(color, 70, 10, AppRadius.pill),
-                const SizedBox(height: 12),
-                _block(color, double.infinity, 15, 6),
-                const SizedBox(height: 8),
-                _block(color, 180, 15, 6),
-                const SizedBox(height: 10),
-                _block(color, 120, 11, 6),
-                const SizedBox(height: 12),
-                _block(color, 150, 11, 6),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _block(Color color, double width, double height, double radius) =>
-      Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-      );
+  Widget build(BuildContext context) => ExcludeSemantics(child: Container(
+    height: 180, decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(AppRadius.card)),
+    padding: const EdgeInsets.all(16),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final width in [100.0, double.infinity, 180.0])
+        Container(width: width, height: 16, margin: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(color: AppColors.placeholder(Theme.of(context).brightness),
+            borderRadius: BorderRadius.circular(4))),
+    ]),
+  ));
 }
-
-/// Тип поста: цветная точка + нейтральная подпись.
-///
-/// Точка, а не цветной бейдж: пять ярких подложек на каждой карточке
-/// превращали ленту в пёстрое поле. Разницу между «вакансией» и «стажировкой»
-/// несёт подпись, а точка лишь помогает быстрее сканировать список.
-class _TypeLabel extends StatelessWidget {
-  const _TypeLabel({required this.type});
-  final String type;
-
-  @override
-  Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            color: AppColors.forPostType(type, brightness),
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 6),
-        // Без Flexible: подпись — негибкий ребёнок строки «тип + срочность»,
-        // и гибкий потомок при неограниченной ширине ронял бы раскладку
-        // assert'ом про unbounded constraints. Типы берутся из короткого
-        // справочника, самый длинный — «СТАЖИРОВКА» — помещается всегда.
-        Text(
-          Catalogs.postTypeTitle(type).toUpperCase(),
-          style: AppText.caption.copyWith(
-            color: AppColors.secondaryLight,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-  }
-}
-
-/// Короткие факты: дата, формат, кампус.
-///
-/// [Wrap], а не [Row]: на узком экране пара «дата + кампус» не влезает
-/// в одну строку и обрезалась бы — здесь второй факт просто переносится.
-class _Facts extends StatelessWidget {
-  const _Facts({required this.post});
-  final Post post;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = post;
-
-    final facts = <Widget>[
-      if (p.startDate != null)
-        _fact(context, Icons.schedule_rounded, dateShort(p.startDate!)),
-      if (Catalogs.formats[p.format] != null)
-        _fact(context, _formatIcon(p.format), Catalogs.formats[p.format]!),
-      if (p.campuses.isNotEmpty)
-        _fact(
-          context,
-          Icons.place_rounded,
-          Catalogs.campusTitle(p.campuses.first),
-        ),
-    ];
-    if (facts.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Wrap(spacing: 12, runSpacing: 5, children: facts),
-    );
-  }
-
-  IconData _formatIcon(String format) => switch (format) {
-        'online' => Icons.videocam_rounded,
-        'hybrid' => Icons.sync_alt_rounded,
-        _ => Icons.location_city_rounded,
-      };
-
-  Widget _fact(BuildContext context, IconData icon, String text) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: AppColors.secondaryLight),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              text,
-              style:
-                  AppText.caption.copyWith(color: AppColors.secondaryLight),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      );
-}
-
-/// Плашка срочности: видна только когда дедлайн близко.
-class _Urgency extends StatelessWidget {
-  const _Urgency({required this.end});
-  final DateTime? end;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = urgencyLabel(end);
-    if (label == null) return const SizedBox.shrink();
-
-    return Padding(
-      // Отступ слева, а не сверху: плашка стоит в одной строке с типом.
-      padding: const EdgeInsets.only(left: 8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: AppColors.warning.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.bolt_rounded, size: 13, color: AppColors.warning),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                label,
-                style: AppText.caption.copyWith(
-                  color: AppColors.warning,
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 

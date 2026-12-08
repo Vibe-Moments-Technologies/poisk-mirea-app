@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../data/product_schema.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -164,7 +165,8 @@ class _FormViewState extends ConsumerState<FormView> {
       if (v is! Map) return false;
       // Обязательное поле student: хотя бы одно значение есть —
       // дальше студент дозаполнит перед отправкой (кнопка активна).
-      if (v.values.every((e) => '$e'.trim().isEmpty)) return false;
+      final fields = (_answerFormat(step)?['fields'] as List?) ?? const [];
+      if (fields.any((f) => (v[f]?.toString().trim() ?? '').isEmpty)) return false;
     }
     return true;
   }
@@ -205,6 +207,12 @@ class _FormViewState extends ConsumerState<FormView> {
     // поле выглядело заполненным, но ответ был пуст, пока не «трогал»
     // поле руками). Значения профиля — честный ответ.
     for (final step in _steps) {
+      final semantic = _answerFormat(step)?['profileField'];
+      final scalar = widget.form.isAnonSurvey ? null : widget.studentPrefill[semantic];
+      if (semantic is String && profileFieldDefinitions.containsKey(semantic) &&
+          scalar != null && scalar.isNotEmpty) {
+        _answers[step['id']] = scalar;
+      }
       if ((_answerFormat(step)?['type'] as String?) != 'student') continue;
       final fields = (_answerFormat(step)?['fields'] as List?)
               ?.whereType<String>()
@@ -798,15 +806,15 @@ class _Question extends StatelessWidget {
         final now = DateTime.now();
         final picked = await showDatePicker(
           context: context,
-          initialDate: now,
-          firstDate: DateTime(now.year - 1),
-          lastDate: DateTime(now.year + 3),
+          initialDate: answerFormat?['profileField'] == 'birth_date' ? (DateTime.tryParse(text) ?? DateTime(2005)) : now,
+          firstDate: answerFormat?['profileField'] == 'birth_date' ? DateTime(1900) : DateTime(now.year - 1),
+          lastDate: answerFormat?['profileField'] == 'birth_date' ? now : DateTime(now.year + 3),
           locale: const Locale('ru'),
         );
         if (picked != null) {
           onChanged(
               id,
-              '${_twoDigits(picked.day)}.${_twoDigits(picked.month)}'
+              answerFormat?['profileField'] == 'birth_date' ? picked.toIso8601String().substring(0, 10) : '${_twoDigits(picked.day)}.${_twoDigits(picked.month)}'
               '.${picked.year}');
         }
       },

@@ -15,20 +15,14 @@ import 'form_view.dart';
 /// узнаёт их и подставляет значения из локального профиля. Синонимы
 /// покрывают естественные варианты: админу не нужно помнить точный
 /// список, «fio»/«full_name»/«фио» работают одинаково.
-const _kFioStepIds = {'fio', 'full_name', 'fullname', 'фио', 'name'};
-const _kGroupStepIds = {'group', 'group_number', 'группа'};
-
 /// Экран опросника: анкета, конфигурируемая в БД.
 ///
 /// Определение приходит из PocketBase (expand.form) в JSON — шаги,
 /// подписи, типы ответов. Рендер — [FormView] в стиле приложения.
 /// Ответы уходят в form_responses (анонимно: create открыт, read закрыт).
 ///
-/// **Автозаполнение из профиля:** шаги с id ФИО/группы, для которых в
-/// локальном профиле уже есть значение, ИЗЫМАЮТСЯ из анкеты (студент
-/// не вводит одно и то же дважды), а сами значения подставляются
-/// в ответы при отправке. Если в профиле пусто — шаг остаётся, студент
-/// заполняет его руками, и после отправки поле запоминается в профиле.
+/// Автозаполнение использует answerFormat.profileField. Все вопросы остаются
+/// видимыми и редактируемыми; ответы не изменяют профиль автоматически.
 ///
 /// Приоритет над внешней ссылкой: если у поста есть форма,
 /// кнопка в деталях открывает её, а не браузер.
@@ -58,13 +52,6 @@ class _FormScreenState extends ConsumerState<FormScreen> {
   /// в виджет иммутабельной — перечитывать её с сервера избыточно.
   bool _serverClosed = false;
 
-  /// Определение с изъятыми автозаполняемыми шагами (готово к рендеру).
-  ///
-  /// Вычисляется один раз в build-кэше: definition иммутабелен,
-  /// профиль в рамках экрана меняться не должен.
-  Map<String, dynamic>? _strippedDefinition;
-  Map<String, String> _prefilled = {};
-
   /// Подстановка для student-шага: значения профиля по ключам полей
   /// (fio/group/institute/department/course). Пустое значение — поле
   /// студент заполняет руками (контракт 6.5 справки).
@@ -78,6 +65,10 @@ class _FormScreenState extends ConsumerState<FormScreen> {
             : Catalogs.instituteTitle(profile.institute));
     return {
       if (profile.fullName != null) 'fio': profile.fullName!,
+      if (profile.birthDate != null) 'birth_date': profile.birthDate!,
+      if (profile.gender != null) 'gender': profile.gender!,
+      if (profile.level != null) 'level': Catalogs.levelTitle(profile.level),
+      if (profile.semester != null) 'semester': '${profile.semester}',
       if (profile.group != null) 'group': profile.group!,
       if (instituteTitle.isNotEmpty) 'institute': instituteTitle,
       if (profile.department != null) 'department': profile.department!,
@@ -101,45 +92,9 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     setState(() => _responsesCount = n);
   }
 
-  Map<String, dynamic> _definitionFor() {
-    if (_strippedDefinition != null) return _strippedDefinition!;
-
-    final profile = ref.read(profileProvider);
-    final definition = Map<String, dynamic>.from(widget.form.definition);
-    final rawSteps = (definition['steps'] as List?)?.toList() ?? [];
-
-    final prefilled = <String, String>{};
-    final kept = <Map<String, dynamic>>[];
-    for (final step in rawSteps) {
-      if (step is! Map) {
-        kept.add(Map<String, dynamic>.from(step));
-        continue;
-      }
-      final s = Map<String, dynamic>.from(step);
-      final id = (s['id'] as String?)?.toLowerCase().trim() ?? '';
-      if (_kFioStepIds.contains(id) && profile.fullName != null) {
-        prefilled[id] = profile.fullName!;
-        continue; // шаг изымается — значение известно
-      }
-      if (_kGroupStepIds.contains(id) && profile.group != null) {
-        prefilled[id] = profile.group!;
-        continue;
-      }
-      kept.add(s);
-    }
-
-    definition['steps'] = kept;
-    _prefilled = prefilled;
-    _strippedDefinition = definition;
-    return definition;
-  }
-
   Future<void> _onSubmit(Map<String, dynamic> answers) async {
+    if (_submitting) return;
     setState(() => _submitting = true);
-
-    // Автозаполнение: значения профиля занимают свои места ДО ручных
-    // ответов (ручные не могут совпасть — шаги с таким id изъяты).
-    answers.addAll(_prefilled);
 
     final form = FormDefinition(
       id: widget.form.id,
@@ -188,7 +143,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     }
 
     // Запоминаем поля профиля только после успешной отправки анкеты.
-    await _learnProfileFields(answers);
+
 
     // История на устройстве: «Мои анкеты», метка «заполнено» на карточке
     // и блокировка повторного заполнения. Пишем снимок (заголовки поста
@@ -220,28 +175,6 @@ class _FormScreenState extends ConsumerState<FormScreen> {
 
   FormSubmission? _submitted;
 
-  /// Ручные ответы ФИО/группа сохраняются в профиль (если там пусто).
-  Future<void> _learnProfileFields(Map<String, dynamic> answers) async {
-    final profile = ref.read(profileProvider);
-    var updated = profile;
-
-    for (final entry in answers.entries) {
-      final id = entry.key.toLowerCase().trim();
-      final value = entry.value;
-      if (value is! String || value.trim().isEmpty) continue;
-
-      if (_kFioStepIds.contains(id) && profile.fullName == null) {
-        updated = updated.copyWith(fullName: value.trim());
-      } else if (_kGroupStepIds.contains(id) && profile.group == null) {
-        updated = updated.copyWith(group: value.trim());
-      }
-    }
-
-    if (updated != profile) {
-      await ref.read(profileProvider.notifier).save(updated);
-    }
-  }
-
   /// Устойчивый «кто отправил» без персональных данных: device_id из
   /// локального хранилища (тот же, что в метриках просмотров).
   String _deviceId() => ref.read(localStoreProvider).deviceId;
@@ -272,7 +205,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
       );
     }
 
-    final definition = _definitionFor();
+    final definition = widget.form.definition;
 
     return Scaffold(
       appBar: AppBar(
@@ -351,7 +284,7 @@ class _DoneScreen extends StatelessWidget {
               Text('Анкета отправлена', style: AppText.title),
               const SizedBox(height: 8),
               Text(
-                '$date · повторное заполнение недоступно',
+                'Отправлено $date',
                 textAlign: TextAlign.center,
                 style:
                     AppText.footnote.copyWith(color: AppColors.secondaryLight),

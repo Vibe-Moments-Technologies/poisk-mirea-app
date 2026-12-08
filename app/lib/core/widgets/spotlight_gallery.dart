@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,7 +48,6 @@ class SpotlightGallery extends ConsumerStatefulWidget {
 }
 
 class _SpotlightGalleryState extends ConsumerState<SpotlightGallery> {
-  static const _period = Duration(seconds: 5);
   static const _height = 150.0;
 
   // Физически бесконечный ряд начинается кратно 2, 3, 4 и 5: первый кадр
@@ -60,7 +58,6 @@ class _SpotlightGalleryState extends ConsumerState<SpotlightGallery> {
     viewportFraction: 0.86,
     initialPage: _startPage,
   );
-  Timer? _timer;
   late int _page = spotlightIndex(_startPage, widget.banners.length);
 
   /// Автолистание включается от двух слайдов: один и так виден целиком.
@@ -71,7 +68,7 @@ class _SpotlightGalleryState extends ConsumerState<SpotlightGallery> {
   @override
   void initState() {
     super.initState();
-    if (_autoScroll) _start();
+
   }
 
   @override
@@ -82,34 +79,13 @@ class _SpotlightGalleryState extends ConsumerState<SpotlightGallery> {
       // Физическая позиция контроллера остаётся, нормализуем только точку.
       _page = spotlightIndex(_page, widget.banners.length);
     }
-    if (_autoScroll) {
-      _start();
-    } else {
-      _stop();
-    }
+
   }
 
   @override
   void dispose() {
-    _stop();
     _controller.dispose();
     super.dispose();
-  }
-
-  void _start() {
-    if (_timer != null || !_autoScroll) return;
-    _timer = Timer.periodic(_period, (_) {
-      if (!mounted || !_controller.hasClients) return;
-      _controller.nextPage(
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeOutCubic,
-      );
-    });
-  }
-
-  void _stop() {
-    _timer?.cancel();
-    _timer = null;
   }
 
   @override

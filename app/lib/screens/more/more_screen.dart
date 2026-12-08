@@ -43,13 +43,13 @@ class MoreScreen extends ConsumerWidget {
           AppInsets.scrollBottom(context),
         ),
         children: [
-          ScreenTitle('Ещё'),
+          ScreenTitle('Профиль'),
           const SizedBox(height: 18),
           SettingsGroup(
             children: [
               SettingsTile(
                 icon: Icons.person_rounded,
-                title: 'Профиль',
+                title: 'Личные данные и обучение',
                 subtitle: profileSummary(profile, institutes, levels),
                 onTap: () => Navigator.of(context).push(
                   appRoute(context, const ProfileScreen()),

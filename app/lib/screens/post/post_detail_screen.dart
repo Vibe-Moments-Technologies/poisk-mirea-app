@@ -12,6 +12,7 @@ import '../../core/widgets/post_image.dart';
 import '../../data/app_http_client.dart';
 import '../../data/catalogs.dart';
 import '../../data/models.dart';
+import '../../data/content_type.dart';
 import '../../state/providers.dart';
 import '../form/form_screen.dart';
 import '../org/org_screen.dart';
@@ -225,14 +226,14 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               padding: EdgeInsets.symmetric(horizontal: pad),
               child: Row(
                 children: [
+                  const GlassBackButton(),
+                  const Spacer(),
                   GlassIconButton(
                     icon: isFav ? Icons.star_rounded : Icons.star_border_rounded,
                     color: isFav ? scheme.primary : Colors.white,
                     tooltip: isFav ? 'Убрать из избранного' : 'В избранное',
                     onTap: _toggleFavorite,
                   ),
-                  const Spacer(),
-                  const GlassBackButton(),
                 ],
               ),
             ),
@@ -412,7 +413,7 @@ class _MetaRow extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                Catalogs.postTypeTitle(post.type).toUpperCase(),
+                contentTypeTitle(ref.watch(contentTypesProvider).value ?? fallbackContentTypes(), post.type).toUpperCase(),
                 style: AppText.caption.copyWith(
                   color: scheme.primary,
                   fontWeight: FontWeight.w600,

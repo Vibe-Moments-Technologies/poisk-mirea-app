@@ -27,8 +27,11 @@ app/ios/Pods/
 *.jks
 *.keystore
 
-# Веб-админка — живёт только локально + деплой статикой на VDS, в git мобильного репо не входит
-admin/
+# Исходники веб-консоли хранятся вместе с приложением и миграциями.
+admin/node_modules/
+admin/dist/
+admin/.env
+admin/.env.*
 # pnpm store
 .pnpm-store/
 

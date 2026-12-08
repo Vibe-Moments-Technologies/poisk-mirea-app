@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import '../widgets/glass_dock.dart';
 
 /// Дизайн-токены из docs/UI.md §1. Единственный источник правды по стилю.
 class AppColors {
@@ -101,7 +100,7 @@ class AppInsets {
   /// Док сам сообщает свою высоту — берём её отсюда же, чтобы зазор
   /// не разъезжался при правке размеров.
   static double scrollBottom(BuildContext context) =>
-      GlassDock.scrollBottom(context);
+      24;
 
   /// Нижний отступ для выталкиваемого экрана (детали, профиль, настройки).
   ///

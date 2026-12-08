@@ -38,6 +38,7 @@ class _RevealOnMountState extends State<RevealOnMount> {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
     return AnimatedOpacity(
       duration: widget.duration,
       curve: Curves.easeOut,

@@ -17,6 +17,8 @@ import '../../data/app_http_client.dart';
 import '../../data/catalogs.dart';
 import '../../data/local_store.dart';
 import '../../data/models.dart';
+import '../../data/content_type.dart';
+import '../../data/interest_option.dart';
 import '../../state/feed_filters.dart';
 import '../../state/feed_query.dart';
 import '../../state/providers.dart';
@@ -39,6 +41,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String _tab = 'foryou';
+  String _section = 'events';
   FeedFilters _filters = const FeedFilters();
 
   bool _searchOpen = false;
@@ -54,10 +57,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _visibleCount = 10;
 
   static const _tabs = <(String, String)>[
-    ('foryou', 'Для вас'),
-    ('all', 'Все'),
-    ('survey', 'Опросы'),
+    ('events', 'События'),
+    ('career', 'Карьера'),
+    ('surveys', 'Опросы'),
   ];
+
+  List<ContentType> get _contentTypes =>
+    ref.read(contentTypesProvider).value ?? fallbackContentTypes();
+  Set<String> _sectionTypes() => sectionContentTypes(_contentTypes, _section);
 
   /// Запрос по действию: параметры изменились — идём на сервер.
   ///
@@ -66,12 +73,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _reload() {
     // Новая выборка — показ карточек с начала.
     _visibleCount = 10;
+    if (_section == 'surveys') return;
     ref.read(feedQueryProvider.notifier).set(
           FeedQuery(
             tab: _tab,
             filters: FeedFiltersLite(
               query: _query,
-              types: _filters.types,
+              types: _filters.types.isEmpty ? _sectionTypes() : _filters.types.intersection(_sectionTypes()),
               showArchived: _filters.showArchived,
             ),
           ),
@@ -80,7 +88,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   /// Посты ленты с клиентскими фильтрами поверх серверного ответа.
   List<Post> _clientFiltered(List<Post> posts) =>
-      applyFilters(posts, _filters);
+      applyFilters(posts.where((p) => _sectionTypes().contains(p.type)).toList(), _filters,
+        preserveOrder: _tab == 'foryou');
 
   /// Вкладка «Опросы»: формы kind = survey/anon_survey из БД.
   ///
@@ -92,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   List<Widget> _surveySlivers(double pad) {
     final surveys = ref.watch(surveyFormsProvider);
     final forms = (surveys.value ?? const <FormDefinition>[])
-        .where((f) => !f.isExpired)
+        .where((f) => !f.isExpired && ('${f.title} ${f.authorName ?? ''}').toLowerCase().contains(_query.toLowerCase()))
         .toList();
 
     return [
@@ -145,7 +154,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     // Первый запрос — открытие главной. Дальше только по действию.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _reload(); });
+    ref.read(contentTypesProvider.future).then((_) {
+      if (mounted) { setState(() {}); _reload(); }
+    });
   }
 
   /// Полное обновление главной (pull-to-refresh): лента, витрина
@@ -157,6 +169,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref.invalidate(surveyFormsProvider);
     ref.invalidate(onboardingCatalogProvider);
     ref.invalidate(interestsProvider);
+    ref.invalidate(contentTypesProvider);
+    await ref.read(contentTypesProvider.future);
+    _reload();
     await ref.read(feedNotifierProvider.notifier).refresh();
   }
 
@@ -168,6 +183,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(profileProvider, (previous, next) {
+      if (previous != next && _tab == 'foryou' && _section != 'surveys') {
+        ref.read(feedNotifierProvider.notifier).refresh();
+      }
+    });
+    final contentTypes = ref.watch(contentTypesProvider).value ?? fallbackContentTypes();
     final feed = ref.watch(feedNotifierProvider);
     final profile = ref.watch(profileProvider);
     final banners = ref.watch(spotlightProvider);
@@ -176,8 +197,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Пустой профиль: лента — ровно ПЯТЬ карточек (плюс карточка-
     // приглашение настроить профиль): дальше листать нечего, смысл
     // ленты появляется после опроса. Настроенный: 5 + подгрузка по 5.
-    final personalized = profile.hasAnswers;
-    final limit = personalized ? _visibleCount : 5;
+    final limit = _visibleCount;
 
     // Посты ленты с клиентскими фильтрами поверх серверного ответа,
     // показанные порционно (догрузка по 5 при прокрутке).
@@ -196,9 +216,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             // со старыми данными до перезапуска.
             onRefresh: _refreshAll,
             child: PinnedHeaderScreen(
-              title: 'Поиск МИРЭА',
+              title: 'Жизнь ИКБ',
               actions: [
-                HeaderAction(
+                if (_tab != 'survey') HeaderAction(
                   icon: Icons.tune_rounded,
                   tooltip: 'Фильтры',
                   active: _filters.activeCount > 0,
@@ -212,17 +232,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
               tabs: PinnedTabStrip(
                 segments: _tabs,
-                selected: _tab,
+                selected: _section,
                 onSelected: (id) {
-                  setState(() => _tab = id);
+                  setState(() { _section = id; _tab = id == 'surveys' ? 'survey' : 'foryou'; _filters = const FeedFilters(); });
                   _reload();
                 },
               ),
               onRefresh: _refreshAll,
               slivers: [
+                if (_tab != 'survey')
+                  SliverToBoxAdapter(child: Padding(
+                    padding: EdgeInsets.fromLTRB(pad, 4, pad, 12),
+                    child: Wrap(spacing: 8, children: [
+                      for (final mode in const [('foryou', 'Для вас'), ('all', 'Все')])
+                        ChoiceChip(label: Text(mode.$2), selected: _tab == mode.$1,
+                          onSelected: (_) { setState(() => _tab = mode.$1); _reload(); }),
+                    ]),
+                  )),
                 if (feed.offline)
                   const SliverToBoxAdapter(child: _OfflineBanner()),
-                if (banners.isNotEmpty && _tab == 'foryou')
+                if (banners.isNotEmpty && _section == 'events' && _query.isEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
@@ -236,7 +265,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // Вкладка «Опросы»: не посты, а формы из БД (kind =
                 // survey/anon_survey). Живут без карточки поста.
                 if (_tab == 'survey') ..._surveySlivers(pad),
-                if (_filters.activeCount > 0)
+                if (_tab != 'survey' && _filters.activeCount > 0)
                   SliverToBoxAdapter(
                     child: _ActiveFiltersBar(
                       filters: _filters,
@@ -276,6 +305,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             return RevealOnMount(
                               child: PostCard(
                                 post: pItem,
+                                typeTitle: contentTypeTitle(contentTypes, pItem.type),
                                 onTap: () => _open(pItem),
                               ),
                             );
@@ -289,7 +319,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // нечего, персонализация и делает ленту.
                 if (_tab != 'survey' &&
                     !feed.loading &&
-                    personalized &&
                     posts.length < totalPosts)
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(pad, 10, pad, 0),
@@ -310,7 +339,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 if (_tab != 'survey' &&
                     !feed.loading &&
                     posts.isNotEmpty &&
-                    (posts.length == totalPosts || !personalized)) ...[
+                    (posts.length == totalPosts)) ...[
                   if (_tab != 'all')
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(pad, 10, pad, 0),
@@ -390,6 +419,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setSheet) => _HomeFilters(
           filters: draft,
+          allowedTypes: _sectionTypes(),
+          contentTypes: _contentTypes,
           onChanged: (f) => setSheet(() => draft = f),
         ),
       ),
@@ -640,8 +671,10 @@ class _AllPostsCta extends StatelessWidget {
 ///
 /// Типы и поиск уходят на сервер; теги/институт/кампус/формат
 /// применяются поверх полученной страницы на клиенте.
-class _HomeFilters extends StatelessWidget {
-  const _HomeFilters({required this.filters, required this.onChanged});
+class _HomeFilters extends ConsumerWidget {
+  const _HomeFilters({required this.filters, required this.onChanged, required this.allowedTypes, required this.contentTypes});
+  final Set<String> allowedTypes;
+  final List<ContentType> contentTypes;
 
   final FeedFilters filters;
   final ValueChanged<FeedFilters> onChanged;
@@ -649,7 +682,9 @@ class _HomeFilters extends StatelessWidget {
   void _apply(FeedFilters f) => onChanged(f);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final interests = ref.watch(interestOptionsProvider).value ??
+      [for (final item in Catalogs.interests) InterestOption(item.title, 'Общее')];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -664,12 +699,12 @@ class _HomeFilters extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final e in Catalogs.postTypes.entries)
+              for (final e in contentTypes.where((e) => allowedTypes.contains(e.code)))
                 ChoiceChip(
-                  label: Text(e.value),
-                  selected: filters.types.contains(e.key),
+                  label: Text(e.title),
+                  selected: filters.types.contains(e.code),
                   onSelected: (on) => _apply(filters.copyWith(
-                    types: _toggle(filters.types, e.key, on),
+                    types: _toggle(filters.types, e.code, on),
                   )),
                 ),
             ],
@@ -678,20 +713,18 @@ class _HomeFilters extends StatelessWidget {
         CollapsibleSection(
           title: 'Интересы',
           open: filters.tags.isNotEmpty,
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final t in Catalogs.interests)
-                FilterChip(
-                  label: Text(t.title),
-                  selected: filters.tags.contains(t.id),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final group in groupInterests(interests).entries) ...[
+              Padding(padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Text(group.key, style: Theme.of(context).textTheme.labelLarge)),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final t in group.value) FilterChip(label: Text(t),
+                  selected: filters.tags.contains(t),
                   onSelected: (on) => _apply(filters.copyWith(
-                    tags: _toggle(filters.tags, t.id, on),
-                  )),
-                ),
+                    tags: _toggle(filters.tags, t, on)))),
+              ]),
             ],
-          ),
+          ]),
         ),
         CollapsibleSection(
           title: 'Институт',

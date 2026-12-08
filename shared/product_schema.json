@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "sections": {
+    "events": {"title": "События", "types": ["event", "project", "scholarship"]},
+    "career": {"title": "Карьера", "types": ["internship", "vacancy"]},
+    "surveys": {"title": "Опросы", "types": ["survey"]}
+  },
+  "profileFields": {
+    "fio": {"title": "ФИО", "type": "text", "maxLength": 100},
+    "group": {"title": "Учебная группа", "type": "text", "maxLength": 30},
+    "birth_date": {"title": "Дата рождения", "type": "date"},
+    "gender": {"title": "Пол", "type": "single", "textChoices": [{"text": "Женский", "value": "female"}, {"text": "Мужской", "value": "male"}]},
+    "institute": {"title": "Институт", "type": "text", "maxLength": 160},
+    "department": {"title": "Кафедра", "type": "text", "maxLength": 160},
+    "level": {"title": "Уровень обучения", "type": "text", "maxLength": 80},
+    "course": {"title": "Курс", "type": "text", "maxLength": 2},
+    "semester": {"title": "Семестр", "type": "text", "maxLength": 2}
+  }
+}

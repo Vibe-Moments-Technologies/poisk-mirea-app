@@ -157,7 +157,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
           ),
           if (overlapsContent)
             Container(
-              height: 0.5,
+              height: 0,
               color: AppColors.separator(context),
             ),
           SizedBox(height: bottom),
@@ -168,6 +168,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_HeaderDelegate old) =>
+      old.actions != actions ||
       old.title != title ||
       old.background != background ||
       old.bottom != bottom ||

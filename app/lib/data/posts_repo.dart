@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'app_http_client.dart';
 import 'local_store.dart';
 import 'models.dart';
+import 'academic_group.dart';
+import 'audience.dart';
+import 'content_type.dart';
+import 'interest_option.dart';
 
 /// Доступ к данным через PocketBase REST API.
 ///
@@ -18,11 +22,43 @@ class PostsRepo {
 
   bool get isOffline => _baseUrl.isEmpty;
 
+  Future<List<ContentType>> fetchContentTypes() async {
+    if (isOffline) return fallbackContentTypes();
+    try {
+      final result = <ContentType>[];
+      var page = 1;
+      var totalPages = 1;
+      do {
+        final bytes = await AppHttpClient.instance.fetchBytes(
+          '$_baseUrl/api/collections/content_types/records?sort=sort_order,code&perPage=200&page=$page');
+        if (bytes == null) return fallbackContentTypes();
+        final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+        totalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
+        result.addAll((data['items'] as List? ?? const []).map(ContentType.tryParse).whereType<ContentType>());
+        page++;
+      } while (page <= totalPages);
+      return result.isEmpty ? fallbackContentTypes() : result;
+    } catch (_) {
+      return fallbackContentTypes();
+    }
+  }
+
+  Future<AcademicGroup?> fetchAcademicGroup(String name) async {
+    final normalized = AcademicGroup.normalize(name);
+    if (isOffline || !RegExp(r'^[А-ЯA-Z0-9-]{3,30}$').hasMatch(normalized)) return null;
+    final filter = Uri.encodeComponent('name="$normalized" && is_active=true');
+    final bytes = await AppHttpClient.instance.fetchBytes(
+      '$_baseUrl/api/collections/academic_groups/records?filter=$filter&perPage=1');
+    if (bytes == null) return null;
+    final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    final items = data['items'] as List? ?? [];
+    return items.isEmpty ? null : AcademicGroup.fromJson(Map<String, dynamic>.from(items.first as Map));
+  }
+
   /// Лента главной: вкладка + поиск + типы, всё фильтруется на сервере.
   ///
-  /// Вызывается ПО ДЕЙСТВИЮ пользователя (смена вкладки, поиск, фильтр),
-  /// а не при старте. perPage=200 — вся выборка вуза одним запросом;
-  /// постраничную пагинацию добавим при росте каталога.
+  /// Запрашивает все страницы до сортировки рекомендаций, чтобы учитывать
+  /// материалы за пределами первой страницы и не передавать профиль серверу.
   Future<List<Post>> fetchFeed({
     String tab = 'foryou',
     String query = '',
@@ -57,7 +93,7 @@ class PostsRepo {
 
     final q = query.trim();
     if (q.isNotEmpty) {
-      final e = q.replaceAll('"', '');
+      final e = q.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
       filters.add('(title~"$e" || description~"$e" || organization.name~"$e")');
     }
 
@@ -65,16 +101,24 @@ class PostsRepo {
     final url = '$_baseUrl/api/collections/posts/records'
         '?filter=${Uri.encodeComponent(filterStr)}'
         '&expand=organization,form'
-        '&sort=-published_at'
+        '&sort=-published_at,-id'
         '&perPage=200';
-
-    final bytes = await AppHttpClient.instance.fetchBytes(url);
-    if (bytes == null) return const [];
-
     try {
-      final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      final items = json['items'] as List<dynamic>? ?? [];
-      var posts = items.map(_parsePost).whereType<Post>().toList();
+      final postsById = <String, Post>{};
+      var page = 1;
+      var totalPages = 1;
+      do {
+        final bytes = await AppHttpClient.instance.fetchBytes('$url&page=$page');
+        if (bytes == null) throw StateError('Лента недоступна');
+        final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+        totalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
+        final items = json['items'] as List<dynamic>? ?? [];
+        for (final post in items.map(_parsePost).whereType<Post>()) {
+          postsById[post.id] = post;
+        }
+        page++;
+      } while (page <= totalPages);
+      var posts = postsById.values.toList();
 
       if (tab == 'foryou' && profile != null) {
         posts = _sortForYou(posts, profile);
@@ -85,7 +129,7 @@ class PostsRepo {
       }
       return posts;
     } catch (_) {
-      return const [];
+      rethrow;
     }
   }
 
@@ -172,14 +216,23 @@ class PostsRepo {
 
   /// Персональная сортировка: релевантность профилю.
   List<Post> _sortForYou(List<Post> posts, StudentProfile profile) {
-    final scored = posts.map((p) => (p, _scoreFor(p, profile))).toList();
-    scored.sort((a, b) => b.$2.compareTo(a.$2));
+    final scored = posts.where((p) => matchesAudience(p.audience, profile)).map((p) => (p, _scoreFor(p, profile))).toList();
+    scored.sort((a, b) {
+      final score = b.$2.compareTo(a.$2);
+      if (score != 0) return score;
+      final date = (b.$1.publishedAt ?? DateTime(2000)).compareTo(a.$1.publishedAt ?? DateTime(2000));
+      return date != 0 ? date : a.$1.id.compareTo(b.$1.id);
+    });
     return scored.map((e) => e.$1).toList();
   }
 
   /// Скоринг поста под профиль.
   int _scoreFor(Post p, StudentProfile profile) {
     var score = 0;
+    if ((p.audience['groups'] as List? ?? []).contains(profile.group)) score += 20;
+    if ((p.audience['departments'] as List? ?? []).contains(profile.department)) score += 8;
+    if ((p.audience['levels'] as List? ?? []).contains(profile.level)) score += 5;
+    if ((p.audience['courses'] as List? ?? []).map((v) => '$v').contains('${profile.course}')) score += 5;
     if (profile.institute != null && p.institutes.contains(profile.institute)) {
       score += 10;
     }
@@ -226,8 +279,15 @@ class PostsRepo {
   /// value тега = его заголовок: профиль хранит строки, и правка
   /// переименования в панели применится к новым заполнениям.
   Future<List<String>> fetchInterests() async {
-    final titles = await _fetchTitles('interests', titleOnly: true);
-    return titles;
+    return (await fetchInterestOptions()).map((option) => option.title).toList();
+  }
+
+  Future<List<InterestOption>> fetchInterestOptions() async {
+    final rows = await _fetchCatalog('interests');
+    return [for (final row in rows)
+      if (row['title'] is String && (row['title'] as String).trim().isNotEmpty)
+        InterestOption(row['title'] as String,
+          (row['category'] as String? ?? '').trim().isEmpty ? 'Общее' : row['category'] as String)];
   }
 
   /// Опросы раздела «Опросы»: активные формы с kind = survey/anon_survey.
@@ -243,13 +303,18 @@ class PostsRepo {
     final url = '$_baseUrl/api/collections/forms/records'
         '?filter=$filter'
         '&perPage=50';
-
-    final bytes = await AppHttpClient.instance.fetchBytes(url);
-    if (bytes == null) return const [];
-
     try {
-      final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      final items = json['items'] as List<dynamic>? ?? [];
+      final items = <dynamic>[];
+      var page = 1;
+      var totalPages = 1;
+      do {
+        final bytes = await AppHttpClient.instance.fetchBytes('$url&page=$page');
+        if (bytes == null) return const [];
+        final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+        totalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
+        items.addAll(json['items'] as List<dynamic>? ?? const []);
+        page++;
+      } while (page <= totalPages);
       // baseUrl — для обложек опросов (forms.image → полный URL).
       return items
           .map((e) => FormDefinition.tryParse(e, baseUrl: _baseUrl))
@@ -328,34 +393,20 @@ class PostsRepo {
         '?filter=is_active=true'
         '&sort=sort_order'
         '&perPage=100';
-    final bytes = await AppHttpClient.instance.fetchBytes(url);
-    if (bytes == null) return const [];
     try {
-      final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      return [
-        for (final e in (json['items'] as List? ?? const []))
-          if (e is Map) Map<String, dynamic>.from(e),
-      ];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<List<String>> _fetchTitles(String collection,
-      {bool titleOnly = false}) async {
-    if (isOffline) return const [];
-    final url = '$_baseUrl/api/collections/$collection/records'
-        '?filter=is_active=true'
-        '&sort=sort_order'
-        '&perPage=100';
-    final bytes = await AppHttpClient.instance.fetchBytes(url);
-    if (bytes == null) return const [];
-    try {
-      final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      return [
-        for (final e in (json['items'] as List? ?? const []))
-          if (e is Map && e['title'] is String) e['title'] as String,
-      ];
+      final rows = <Map<String, dynamic>>[];
+      var page = 1;
+      var totalPages = 1;
+      do {
+        final bytes = await AppHttpClient.instance.fetchBytes('$url&page=$page');
+        if (bytes == null) return const [];
+        final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+        totalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
+        rows.addAll([for (final e in (json['items'] as List? ?? const []))
+          if (e is Map) Map<String, dynamic>.from(e)]);
+        page++;
+      } while (page <= totalPages);
+      return rows;
     } catch (_) {
       return const [];
     }
@@ -555,12 +606,20 @@ class PostsRepo {
       tags: _strList(json['tags']),
       isFeatured: json['is_featured'] as bool? ?? false,
       priorityWeight: (json['priority_weight'] as num?)?.toInt() ?? 0,
+      audience: json['audience'] is Map ? Map<String, dynamic>.from(json['audience'] as Map) : const {},
       viewsCount: (json['views_count'] as num?)?.toInt() ?? 0,
       favoritesCount: (json['favorites_count'] as num?)?.toInt() ?? 0,
       formId: form?.id ?? (json['form'] as String?),
       formTitle: form?.title,
       formDefinition: form?.definition,
       formSuccessText: form?.successText,
+      formKind: form?.kind,
+      formPublicId: form?.formId,
+      formOncePerDevice: form?.oneResponsePerDevice ?? false,
+      formAuthorName: form?.authorName,
+      formEndDate: form?.endDate,
+      formStatus: form?.status,
+      formResultText: form?.resultText,
     );
   }
 

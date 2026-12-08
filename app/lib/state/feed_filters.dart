@@ -106,7 +106,7 @@ class FeedFilters {
 }
 
 /// Применяет фильтры к ленте. Чистая функция — тестируется без сети.
-List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now}) {
+List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now, bool preserveOrder = false}) {
   final today = now ?? DateTime.now();
   final q = f.query.trim().toLowerCase();
 
@@ -134,6 +134,7 @@ List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now}) {
     return true;
   }).toList();
 
+  if (preserveOrder && !f.sortByPopularity) return out;
   out.sort((a, b) {
     if (f.sortByPopularity) {
       final c = b.viewsCount.compareTo(a.viewsCount);

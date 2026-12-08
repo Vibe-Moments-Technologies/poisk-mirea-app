@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +7,6 @@ import 'package:mirea_career/core/format.dart';
 import 'package:mirea_career/core/theme/app_theme.dart';
 import 'package:mirea_career/core/app_route.dart';
 import 'package:mirea_career/core/widgets/glass_back_button.dart';
-import 'package:mirea_career/core/widgets/glass_dock.dart';
 import 'package:mirea_career/core/widgets/pinned_header_screen.dart';
 import 'package:mirea_career/core/widgets/screen_header.dart';
 import 'package:mirea_career/data/catalogs.dart';
@@ -334,8 +334,8 @@ void main() {
 
       expect(find.byType(OnboardingScreen), findsOneWidget);
       // Welcome-экран без полей: приглашение + «Начать опрос».
-      expect(find.text('Добро пожаловать!'), findsOneWidget);
-      expect(find.text('Начать опрос'), findsOneWidget);
+      expect(find.text('Жизнь ИКБ'), findsOneWidget);
+      expect(find.text('Открыть ленту'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: 'фреймворк сообщил об ошибке: $frameworkErrors');
     });
 
@@ -346,7 +346,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      expect(find.byType(GlassDock), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
@@ -357,10 +357,10 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.widgets_rounded).last);
+      await tester.tap(find.byIcon(Icons.grid_view_outlined).last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Сервисы'), findsOneWidget);
+      expect(find.text('Сервисы'), findsWidgets);
       expect(find.text('Календарь'), findsOneWidget);
 
       await tester.tap(find.text('Календарь'));
@@ -400,7 +400,7 @@ void main() {
       await tester.pump();
 
       // приложение живо: док на месте
-      expect(find.byType(GlassDock), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
   });
@@ -408,41 +408,19 @@ void main() {
   group('Онбординг', () {
     // Шаги лежат в PageView, поэтому одновременно построена только текущая
     // страница. Проверяем каждый шаг, пролистывая вперёд «Далее».
-    testWidgets('шаги проходятся по порядку и вопросы на месте', (tester) async {
-      final c = await container();
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(
-        wrap(
-          c,
-          OnboardingScreen(initial: const StudentProfile(), onDone: (_) {}),
-        ),
-      );
-      await tester.pump();
-
-      // Welcome → первый вопрос.
-      await tester.tap(find.text('Начать опрос'));
+    testWidgets('настройка группы и интересов сохраняет ответы', (tester) async {
+      final c = await container(); addTearDown(c.dispose);
+      StudentProfile? result;
+      await tester.pumpWidget(wrap(c, OnboardingScreen(initial: const StudentProfile(), onDone: (p) => result=p)));
       await tester.pumpAndSettle();
-
-      const questions = [
-        'Как вас зовут?',
-        'Ваш институт',
-        'Кафедра',
-        'Ваша группа?',
-        'Уровень и курс',
-        'Что вам интересно?',
-      ];
-
-      for (var i = 0; i < questions.length; i++) {
-        expect(find.text(questions[i]), findsOneWidget,
-            reason: 'шаг ${i + 1}: нет вопроса «${questions[i]}»');
-
-        if (i < questions.length - 1) {
-          await tester.tap(find.text('Далее'));
-          await tester.pumpAndSettle();
-        }
-      }
-      expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
+      await tester.enterText(find.byType(TextField), 'БИСО-02-23');
+      await tester.tap(find.text('IT и разработка'));
+      await tester.ensureVisible(find.text('Открыть ленту'));
+      await tester.tap(find.text('Открыть ленту'));
+      expect(result?.group, 'БИСО-02-23');
+      expect(result?.tags, contains('IT и разработка'));
+      expect(result?.completed, true);
+      expect(frameworkErrors,isEmpty);
     });
 
     testWidgets('шага про кампус больше нет', (tester) async {
@@ -459,33 +437,12 @@ void main() {
       expect(find.text('Вернадского, 78'), findsNothing);
     });
 
-    testWidgets('в уровнях есть абитуриент, специалитет, выпускник, преподаватель',
-        (tester) async {
-      final c = await container();
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(
-        wrap(c, OnboardingScreen(initial: const StudentProfile(), onDone: (_) {})),
-      );
-      await tester.pump();
-
-      // шаг «Уровень и курс» — пятый: welcome → 4× «Далее».
-      await tester.tap(find.text('Начать опрос'));
-      await tester.pumpAndSettle();
-      for (var i = 0; i < 4; i++) {
-        await tester.tap(find.text('Далее'));
-        await tester.pumpAndSettle();
-      }
-
-      for (final level in [
-        'Абитуриент',
-        'Бакалавриат',
-        'Специалитет',
-        'Магистратура',
-        'Аспирантура',
-      ]) {
-        expect(find.text(level), findsOneWidget, reason: 'нет уровня «$level»');
-      }
+    testWidgets('онбординг не предлагает вручную угадывать образование', (tester) async {
+      final c=await container(); addTearDown(c.dispose);
+      await tester.pumpWidget(wrap(c, OnboardingScreen(initial:const StudentProfile(),onDone:(_){})));
+      expect(find.text('Учебная группа'), findsOneWidget);
+      expect(find.text('Уровень и курс'), findsNothing);
+      expect(find.text('Что вам интересно?'), findsOneWidget);
     });
 
     testWidgets('«Пропустить» сообщает о пройденном онбординге', (tester) async {
@@ -506,9 +463,8 @@ void main() {
 
       // Welcome → «Начать опрос» → «Пропустить»: вопросы необязательны,
       // но сам факт опроса фиксируется, чтобы экран не возвращался.
-      await tester.tap(find.text('Начать опрос'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Пропустить'));
+      await tester.ensureVisible(find.text('Настроить позже'));
+      await tester.tap(find.text('Настроить позже'));
       await tester.pump();
 
       // иначе онбординг будет показываться при каждом запуске
@@ -977,7 +933,7 @@ void main() {
         scrollable: homeScrollable,
       );
       await tester.pump();
-      expect(tester.getTopLeft(find.text('Поиск МИРЭА')).dy, lessThan(200));
+      expect(tester.getTopLeft(find.text('Жизнь ИКБ')).dy, lessThan(200));
 
       // Тап по УЖЕ активной вкладке дока — лента плавно наверх.
       final position = tester
@@ -986,7 +942,7 @@ void main() {
       final scrolled = position.pixels;
       expect(scrolled, greaterThan(0), reason: 'предусловие: мы в глубине');
 
-      await tester.tap(find.byIcon(Icons.home_rounded).last);
+      await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text('Лента')));
       await tester.pumpAndSettle(const Duration(seconds: 2));
 
       expect(position.pixels, 0,
@@ -994,7 +950,7 @@ void main() {
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
-    testWidgets('пустой профиль: ровно пять карточек, без догрузки',
+    testWidgets('пустой профиль не ограничивает доступ к ленте',
         (tester) async {
       // Лента без персонализации — ровно ПЯТЬ карточек: листать дальше
       // нечего, смысл ленты появляется после опроса. Кнопки «Показать
@@ -1025,18 +981,17 @@ void main() {
           )
           .first;
       await tester.scrollUntilVisible(
-        find.text('Карточка 4'),
+        find.text('Показать ещё 5'),
         300,
         scrollable: homeScrollable,
       );
       await tester.pump();
 
-      // Пятая карточка (последняя из лимита) построена…
-      expect(find.text('Карточка 4'), findsOneWidget);
-      // …а шестой НЕТ — лента пустого профиля кончается на пяти.
-      expect(find.text('Карточка 5'), findsNothing);
-      // Кнопки догрузки нет.
-      expect(find.text('Показать ещё 5'), findsNothing);
+      await tester.ensureVisible(find.text('Показать ещё 5'));
+      await tester.tap(find.text('Показать ещё 5'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Карточка 11'),300,scrollable:homeScrollable);
+      expect(find.text('Карточка 11'),findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
@@ -1065,122 +1020,27 @@ void main() {
     });
   });
 
-  group('Док', () {
-    testWidgets('на iOS док стоит у нижнего края, а не в воздухе',
-        (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      tester.view.viewPadding = const FakeViewPadding(bottom: 34);
-      addTearDown(tester.view.reset);
-
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(
-        wrap(c, const RootShell(), platform: TargetPlatform.iOS),
-      );
-      await tester.pump();
-
-      final bottom = tester.getRect(find.byType(GlassDock)).bottom;
-      // Нижний край дока на 22 pt выше низа экрана: чуть выше полоски
-      // Home, но без прежнего парения в воздухе.
-      expect(bottom, equals(844 - 22));
-    });
-
-    testWidgets('на Android док перекрывает панель навигации', (tester) async {
-      // Кнопочная навигация — 48 pt, жестовая — 24 pt. Высота берётся из
-      // системного inset, поэтому док не уезжает под кнопки ни на одном
-      // из вариантов, а не только на «айфоновских» 34 pt.
-      tester.view.physicalSize = const Size(412, 915);
-      tester.view.devicePixelRatio = 1.0;
-      tester.view.viewPadding = const FakeViewPadding(bottom: 48);
-      addTearDown(tester.view.reset);
-
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      final dockBottom = tester.getRect(find.byType(GlassDock)).bottom;
-      expect(
-        dockBottom,
-        lessThanOrEqualTo(915 - 48),
-        reason: 'док ($dockBottom) уходит под кнопки навигации (867)',
-      );
-    });
-
-    testWidgets('док не растянут на всю ширину экрана', (tester) async {
-      tester.view.physicalSize = const Size(430, 932);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      final c = await container(profile: const StudentProfile(completed: true));
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      final capsule = find.byType(BackdropFilter);
-      expect(capsule, findsOneWidget);
-
-      final rect = tester.getRect(capsule);
-      // жмётся под значки (5 кнопок), а не под экран
-      expect(rect.width, lessThan(300), reason: 'док растянут: $rect');
-      expect(rect.center.dx, moreOrLessEquals(430 / 2, epsilon: 1));
-    });
-
-    testWidgets('пункты дока не переполняются при выборе', (tester) async {
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      for (final icon in [
-        Icons.bookmark_rounded,
-        Icons.person_rounded,
-        Icons.home_rounded,
-      ]) {
-        await tester.tap(find.byIcon(icon).last);
-        await tester.pumpAndSettle();
-        final overflows =
-            frameworkErrors.where((e) => e.contains('overflowed')).toList();
-        expect(overflows, isEmpty, reason: 'переполнение дока на $icon: $overflows');
-      }
-    });
-    testWidgets('в доке только значки, без названий страниц', (tester) async {
-      // Подписи раздували док и выталкивали соседние кнопки. Название
-      // остаётся в Semantics для а11ы, но на экране его нет.
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      expect(find.text('Главная'), findsNothing);
-      expect(find.text('Ещё'), findsNothing);
-
-      final sem = tester.widget<Semantics>(
-        find.descendant(
-          of: find.byType(GlassDock),
-          matching: find.byType(Semantics),
-        ).first,
-      );
-      expect(sem.properties.label, isNotEmpty);
-    });
+  group('Нижняя навигация', () {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      testWidgets('подписи, безопасная область и переключение $platform', (tester) async {
+        tester.view.physicalSize=const Size(390,844);
+        tester.view.devicePixelRatio=1;
+        tester.view.padding=const FakeViewPadding(bottom:34);
+        tester.view.viewPadding=const FakeViewPadding(bottom:34);
+        addTearDown(tester.view.reset);
+        final c=await container(profile:const StudentProfile(completed:true));addTearDown(c.dispose);
+        await tester.pumpWidget(wrap(c,const RootShell(),platform:platform));await tester.pumpAndSettle();
+        final bar=find.byType(NavigationBar);
+        expect(tester.getRect(bar).width,390);
+        for(final label in ['Сервисы','Сохранённое','Профиль','Лента']) {
+          final target=find.descendant(of:bar,matching:find.text(label));
+          expect(target,findsOneWidget);
+          expect(tester.getRect(target).bottom,lessThanOrEqualTo(810));
+          await tester.tap(target);await tester.pumpAndSettle();
+          expect(frameworkErrors,isEmpty);
+        }
+      });
+    }
   });
 
   group('Приоритетные карточки', () {
@@ -1676,6 +1536,9 @@ void main() {
       await tester.tap(iit);
       await tester.pump();
 
+      await tester.enterText(find.byType(TextField).at(0), 'Студент');
+      await tester.enterText(find.byType(TextField).at(1), 'БИСО-02-23');
+      await tester.enterText(find.byType(TextField).at(2), '4');
       // maxLength: поле «Короткий ответ» (после student-полей) хранит
       // не больше 5 символов при попытке ввести 10.
       var textFields = find.byType(TextField);
@@ -1743,7 +1606,7 @@ void main() {
               'content': [
                 {'type': 'text', 'text': 'Как вас зовут?'},
               ],
-              'answerFormat': {'type': 'text', 'hint': 'ФИО', 'maxLines': 1},
+              'answerFormat': {'type': 'text', 'profileField':'fio', 'hint': 'ФИО', 'maxLines': 1},
             },
             {
               'id': 'group',
@@ -1783,12 +1646,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Шаг fio изъят: анкета сразу показывает вопрос про группу.
-      expect(find.text('Как вас зовут?'), findsNothing,
-          reason: 'шаг fio должен быть скрыт при заполненном профиле');
+      expect(find.text('Как вас зовут?'), findsOneWidget);
+      expect(find.text('Иванов Иван Иванович'),findsOneWidget);
       expect(find.text('Ваша группа?'), findsOneWidget);
 
       // Заполняем группу руками и отправляем.
-      await tester.enterText(find.byType(TextField), 'ИКБО-01-24');
+      await tester.enterText(find.byType(TextField).last, 'ИКБО-01-24');
       await tester.pump();
       await tester.ensureVisible(find.text('Отправить анкету'));
       await tester.tap(find.text('Отправить анкету'));
@@ -1799,8 +1662,7 @@ void main() {
 
       // Группа запомнилась в профиле: следующая анкета не спросит её.
       final profile = c.read(profileProvider);
-      expect(profile.group, 'ИКБО-01-24',
-          reason: 'отправка не доработала: профиль не обновлён');
+      expect(profile.group, isNull, reason:'Ответ анкеты не меняет профиль без согласия');
       expect(profile.fullName, 'Иванов Иван Иванович');
 
       // Экран подтверждения: анкета отправлена + кнопка возврата.
@@ -1933,8 +1795,10 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Опросы'));
+      await tester.pumpAndSettle();
       // Карточка: подпись типа ОПРОС.
-      expect(find.text('ОПРОС'), findsOneWidget);
+      expect(find.text('ОПРОС'), findsWidgets);
 
       // Опрос в ленте (контракт 6.4): тап по карточке СРАЗУ открывает
       // опросник, экран деталей поста не показывается.
@@ -1943,7 +1807,7 @@ void main() {
 
       // Анкета открылась: вопрос и плитки выбора, кнопка отправки.
       expect(find.text('Опрос о столовых'), findsOneWidget);
-      expect(find.text('Хватает ли мест в столовых?'), findsOneWidget);
+      expect(find.text('Всё ли вам нравится?'), findsOneWidget);
       expect(find.text('Да'), findsOneWidget);
       expect(find.text('Нет'), findsOneWidget);
       expect(find.text('Отправить анкету'), findsOneWidget);
@@ -1979,7 +1843,7 @@ void main() {
 
       expect(find.text('Хакатон осенью'), findsOneWidget);
       // Тип — подписью, организация — отдельной строкой.
-      expect(find.text('МЕРОПРИЯТИЕ'), findsOneWidget);
+      expect(find.text('Мероприятие'), findsOneWidget);
       expect(find.text('Карьерный центр'), findsOneWidget);
       // Короткие факты: формат и кампус видны прямо в ленте.
       expect(find.text('Офлайн'), findsOneWidget);
@@ -2188,13 +2052,14 @@ void main() {
       await tester.pump();
 
       // док → «Ещё»
-      await tester.tap(find.byIcon(Icons.person_rounded));
+      await tester.tap(find.byIcon(Icons.person_outline));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Профиль'));
+      await tester.tap(find.text('Личные данные и обучение'));
       await tester.pumpAndSettle();
 
       expect(find.text('Институт'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Уровень обучения'),150);
       expect(find.text('Уровень обучения'), findsOneWidget);
       // «Интересы» ниже новых строк (кафедра, курс) — вне вьюпорта:
       // проверяем через скролл.
@@ -2206,6 +2071,7 @@ void main() {
       expect(find.text('Интересы'), findsOneWidget);
 
       // строка открывается и выбранный институт сохраняется
+      await tester.ensureVisible(find.text('Институт'));
       await tester.tap(find.text('Институт'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('ИИТ'));
@@ -2229,7 +2095,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.bookmark_rounded).last);
+      await tester.tap(find.byIcon(Icons.bookmark_border).last);
       await tester.pumpAndSettle();
 
       // Карточка на месте и выглядит как любая другая: приоритет на ней
@@ -2256,7 +2122,7 @@ void main() {
 
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.bookmark_rounded).last);
+      await tester.tap(find.byIcon(Icons.bookmark_border).last);
       await tester.pumpAndSettle();
 
       // На избранном нет свайпа-обновления. Проверяем ВНУТРИ вкладки:
@@ -2491,7 +2357,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Док → «Сохранённое» → свитчер «Анкеты».
-      await tester.tap(find.byIcon(Icons.bookmark_rounded).last);
+      await tester.tap(find.byIcon(Icons.bookmark_border).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Анкеты'));
       await tester.pumpAndSettle();
@@ -2533,7 +2399,7 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.bookmark_rounded).last);
+      await tester.tap(find.byIcon(Icons.bookmark_border).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Анкеты'));
       await tester.pumpAndSettle();
@@ -2573,7 +2439,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.widgets_rounded).last);
+      await tester.tap(find.byIcon(Icons.grid_view_outlined).last);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Архив'));
@@ -2603,7 +2469,7 @@ void main() {
       expect(find.text('Осенняя ярмарка вакансий'), findsOneWidget);
 
       // Уходим в «Сервисы» → Архив.
-      await tester.tap(find.byIcon(Icons.widgets_rounded).last);
+      await tester.tap(find.byIcon(Icons.grid_view_outlined).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Архив'));
       await tester.pumpAndSettle();
@@ -2611,7 +2477,7 @@ void main() {
       // Возвращаемся на главную (стеклянная кнопка «назад»).
       await tester.tap(find.byType(GlassBackButton));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.home_rounded).last);
+      await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text('Лента')));
       await tester.pumpAndSettle();
 
       // Лента главной НЕ пострадала: карточка на месте без переключения
@@ -2648,7 +2514,7 @@ void main() {
       }
 
       expect(await routeFor(TargetPlatform.iOS),
-          isA<WideSwipeBackRoute<void>>());
+          isA<CupertinoPageRoute<void>>());
       expect(await routeFor(TargetPlatform.android),
           isA<MaterialPageRoute<void>>());
     });

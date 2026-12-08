@@ -7,15 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 class StudentProfile {
   const StudentProfile({
     this.fullName,
+    this.birthDate,
+    this.gender,
     this.group,
     this.campus,
     this.institute,
     this.department,
     this.level,
-    this.course,
+    int? course,
     this.tags = const [],
     this.completed = false,
-  });
+  }) : _manualCourse = course;
 
   final String? fullName;
   final String? group;
@@ -29,7 +31,18 @@ class StudentProfile {
   /// Курс (1–6). Вычисляется из года поступления в номере группы
   /// (ИКБО-01-23 → 2023 → курс = текущий год − 2023 + 1), но студент
   /// может поправить вручную.
-  final int? course;
+  final int? _manualCourse;
+  int? get course => group == null ? _manualCourse : courseFromGroup(group);
+  int? get semester => semesterFromGroup(group);
+  final String? birthDate;
+  final String? gender;
+
+  static int? semesterFromGroup(String? group, {DateTime? now}) {
+    final today = now ?? DateTime.now();
+    final course = courseFromGroup(group, now: today);
+    if (course == null) return null;
+    return course * 2 - (today.month >= 9 || today.month == 1 ? 1 : 0);
+  }
   final List<String> tags;
   final bool completed;
 
@@ -40,6 +53,8 @@ class StudentProfile {
   /// нельзя — интерфейс подписывал пустой профиль как заполненный.
   bool get hasAnswers =>
       fullName != null ||
+      birthDate != null ||
+      gender != null ||
       group != null ||
       institute != null ||
       level != null ||
@@ -94,6 +109,8 @@ class StudentProfile {
   /// `clearCampus: true` (иначе, как обычно в Dart, null = «не менять»).
   StudentProfile copyWith({
     String? fullName,
+    String? birthDate,
+    String? gender,
     String? group,
     String? campus,
     String? institute,
@@ -103,6 +120,8 @@ class StudentProfile {
     List<String>? tags,
     bool? completed,
     bool clearFullName = false,
+    bool clearBirthDate = false,
+    bool clearGender = false,
     bool clearGroup = false,
     bool clearCampus = false,
     bool clearInstitute = false,
@@ -111,6 +130,8 @@ class StudentProfile {
     bool clearCourse = false,
   }) =>
       StudentProfile(
+        birthDate: clearBirthDate ? null : birthDate ?? this.birthDate,
+        gender: clearGender ? null : gender ?? this.gender,
         fullName: clearFullName ? null : fullName ?? this.fullName,
         group: clearGroup ? null : group ?? this.group,
         campus: clearCampus ? null : campus ?? this.campus,
@@ -123,6 +144,8 @@ class StudentProfile {
       );
 
   Map<String, dynamic> toJson() => {
+        'birth_date': birthDate,
+        'gender': gender,
         'full_name': fullName,
         'group': group,
         'campus': campus,
@@ -137,6 +160,8 @@ class StudentProfile {
   static const empty = StudentProfile();
 
   factory StudentProfile.fromJson(Map<String, dynamic> j) => StudentProfile(
+        birthDate: j['birth_date'] as String?,
+        gender: j['gender'] as String?,
         fullName: j['full_name'] as String?,
         group: j['group'] as String?,
         campus: j['campus'] as String?,

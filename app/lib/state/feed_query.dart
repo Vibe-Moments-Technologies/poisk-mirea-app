@@ -136,10 +136,11 @@ class FeedQueryFeedNotifier extends Notifier<FeedViewState> {
         posts: result,
         loading: false,
         offline: false,
-        exhausted: true, // PocketBase отдал всё по этому фильтру (perPage=200)
+        exhausted: true, // Репозиторий получил все страницы запроса.
       );
     } catch (_) {
       if (!ref.mounted || seq != _seq) return;
+      _lastLoaded = null;
       state = state.copyWith(loading: false, offline: true, exhausted: true);
     }
   }
