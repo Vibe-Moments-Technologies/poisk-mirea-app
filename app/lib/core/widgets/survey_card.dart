@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_route.dart';
+import 'fact_chip.dart';
 import '../format.dart';
 import '../theme/app_theme.dart';
 import '../../data/app_http_client.dart';
@@ -45,20 +46,14 @@ class SurveyCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(child: _SurveyTypeLabel()),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FactChip('ОПРОС', color: scheme.primary),
+                    ),
+                  ),
                   if (form.isFinished)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.lock_rounded,
-                          size: 14,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                        const Text('Завершён', style: AppText.caption),
-                      ],
-                    )
+                    const FactChip('Завершён', icon: Icons.lock_rounded)
                   else
                     _SurveyUrgency(end: form.endDate),
                 ],
@@ -96,16 +91,16 @@ class SurveyCard extends ConsumerWidget {
                 spacing: 12,
                 runSpacing: 8,
                 children: [
-                  Text(
+                  FactChip(
                     form.isAnonSurvey ? 'Анонимный' : 'Не анонимный',
-                    style: AppText.caption.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    icon: form.isAnonSurvey
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
                   ),
                   if (!form.isFinished && form.endDate != null)
-                    Text(
+                    FactChip(
                       'до ${dateShort(form.endDate!)}',
-                      style: AppText.caption,
+                      icon: Icons.event_outlined,
                     ),
                   if (submitted || opened)
                     _FormStatusLabel(
@@ -169,41 +164,6 @@ class _SurveyCover extends StatelessWidget {
 ///
 /// Анонимность — свойство опроса, а не отдельный тип: она показывается
 /// ТОЛЬКО в нижней строке метаданных (глаз / перечёркнутый глаз).
-class _SurveyTypeLabel extends StatelessWidget {
-  const _SurveyTypeLabel();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            color: AppColors.forPostType(
-              'survey',
-              Theme.of(context).brightness,
-            ),
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          'ОПРОС',
-          style: AppText.caption.copyWith(
-            color: AppColors.secondaryLight,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.4,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Плашка срочности опроса: «Осталось N дней» у дедлайна — та же
-/// логика, что у постов ([urgencyLabel]).
 class _SurveyUrgency extends StatelessWidget {
   const _SurveyUrgency({required this.end});
   final DateTime? end;
@@ -252,12 +212,10 @@ class _FormStatusLabel extends StatelessWidget {
     final sent = status == _FormVisitStatus.sent;
     final color = sent ? AppColors.success : AppColors.danger;
     final text = sent ? 'отправлено' : 'не отправлено';
-    return Text(
+    return FactChip(
       text,
-      style: AppText.caption.copyWith(
-        color: color,
-        fontWeight: FontWeight.w600,
-      ),
+      icon: sent ? Icons.check_circle_outline : Icons.edit_outlined,
+      color: color,
     );
   }
 }

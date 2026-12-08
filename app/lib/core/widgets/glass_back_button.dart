@@ -18,11 +18,22 @@ class GlassIconButton extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => IconButton.filledTonal(
-    style: IconButton.styleFrom(fixedSize: const Size(44, 44), padding: EdgeInsets.zero,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      foregroundColor: color ?? Theme.of(context).colorScheme.onSurface),
-    icon: Icon(icon, size: 24), onPressed: onTap, tooltip: tooltip,
+  Widget build(BuildContext context) => Center(
+    child: SizedBox(
+      width: 40,
+      height: 40,
+      child: IconButton.filledTonal(
+        style: IconButton.styleFrom(
+          fixedSize: const Size(40, 40),
+          padding: EdgeInsets.zero,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          foregroundColor: color ?? Theme.of(context).colorScheme.onSurface,
+        ),
+        icon: Icon(icon, size: 20),
+        onPressed: onTap,
+        tooltip: tooltip,
+      ),
+    ),
   );
 }
 
@@ -32,8 +43,8 @@ class GlassBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassIconButton(
-        icon: Icons.arrow_back_ios_new_rounded,
-        tooltip: 'Назад',
-        onTap: () => Navigator.of(context).maybePop(),
-      );
+    icon: Icons.arrow_back_ios_new_rounded,
+    tooltip: 'Назад',
+    onTap: () => Navigator.of(context).maybePop(),
+  );
 }

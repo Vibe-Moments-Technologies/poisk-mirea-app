@@ -39,16 +39,11 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           if (section == null) ...[
             for (final item in const [
-              ('Док', Icons.widgets_outlined, 'Кнопки и их порядок'),
+              ('Нижняя панель', Icons.widgets_outlined, 'Кнопки и их порядок'),
               (
                 'Оформление',
                 Icons.palette_outlined,
                 'Системная, светлая и тёмная тема',
-              ),
-              (
-                'Данные и приватность',
-                Icons.shield_outlined,
-                'Что хранится и передаётся',
               ),
             ])
               ListTile(
@@ -60,8 +55,7 @@ class SettingsScreen extends ConsumerWidget {
                     .push(appRoute(context, SettingsScreen(section: item.$1))),
               ),
           ],
-          if (section == 'Док') ...[
-            const _GroupTitle('Док'),
+          if (section == 'Нижняя панель') ...[
             const _DockEditor(),
             const SizedBox(height: 24),
           ],
@@ -83,29 +77,6 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 24),
-          ],
-          if (section == 'Данные и приватность') ...[
-            const _GroupTitle('Данные и приватность'),
-            SettingsGroup(
-              children: const [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 16),
-                  child: Text(
-                    'Профиль и избранное остаются на устройстве. Если вы '
-                    'отправляете анкету, введённые ответы передаются её автору. '
-                    'Для обезличенных счётчиков приложение использует случайный '
-                    'идентификатор устройства.',
-                    style: AppText.footnote,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            // Сброс локальных данных убран по просьбе владельца: студенту
-            // незачем стирать профиль/избранное из приложения, а отладочные
-            // сценарии решаются переустановкой. «О приложении» переехал
-            // в «Ещё» — редкое действие не место в настройках.
-            const SizedBox(height: 8),
           ],
         ],
       ),
@@ -150,8 +121,42 @@ class _DockEditor extends ConsumerWidget {
         .toList();
     void save(List<AppPage> value) =>
         ref.read(dockProvider.notifier).save(value);
-    return SettingsGroup(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Text('Ваши быстрые страницы', style: AppText.headline),
+        const SizedBox(height: 8),
+        const Text(
+          'Добавьте до трёх страниц между «Лентой» и «Другим». Перетащите их за ручку справа, чтобы изменить порядок.',
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            children: [
+              for (final page in pages)
+                Expanded(
+                  child: Column(
+                    children: [
+                      Icon(page.icon, size: 22),
+                      const SizedBox(height: 6),
+                      Text(
+                        page.dockLabel,
+                        style: AppText.caption,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        const Text('В нижней панели', style: AppText.headline),
         const ListTile(
           leading: Icon(Icons.lock_outline),
           title: Text('Лента'),
@@ -215,29 +220,28 @@ class _DockEditor extends ConsumerWidget {
           title: Text('Другое'),
           subtitle: Text('Всегда последняя'),
         ),
-        if (middle.length < 3)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final page in available)
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 18),
-                    label: Text(page.label),
-                    onPressed: () => save([...middle, page]),
-                  ),
-              ],
+        const SizedBox(height: 24),
+        const Text('Другие страницы', style: AppText.headline),
+        const Text('Убранные страницы остаются в разделе «Другое».'),
+        for (final page in available)
+          ListTile(
+            leading: Icon(page.icon),
+            title: Text(page.label),
+            trailing: IconButton(
+              tooltip: 'Добавить ${page.label}',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: middle.length < 3
+                  ? () => save([...middle, page])
+                  : null,
             ),
           ),
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text(
-            'До пяти кнопок. Перетащите средние кнопки за ручку справа. Остальные страницы доступны в «Другом».',
-            style: AppText.footnote,
+        if (middle.length == 3)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text(
+              'Панель заполнена. Уберите одну страницу, чтобы добавить другую.',
+            ),
           ),
-        ),
       ],
     );
   }

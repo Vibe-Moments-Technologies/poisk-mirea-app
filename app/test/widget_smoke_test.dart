@@ -338,7 +338,7 @@ void main() {
       expect(find.byType(OnboardingScreen), findsOneWidget);
       // Welcome-экран без полей: приглашение + «Начать опрос».
       expect(find.text('Поиск МИРЭА'), findsOneWidget);
-      expect(find.text('Открыть ленту'), findsOneWidget);
+      expect(find.text('Давайте знакомиться'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: 'фреймворк сообщил об ошибке: $frameworkErrors');
     });
 
@@ -416,10 +416,15 @@ void main() {
       StudentProfile? result;
       await tester.pumpWidget(wrap(c, OnboardingScreen(initial: const StudentProfile(), onDone: (p) => result=p)));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Давайте знакомиться')); await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Иван Иванов');
+      await tester.tap(find.text('Далее')); await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'БИСО-02-23');
+      await tester.tap(find.text('Далее')); await tester.pumpAndSettle();
       await tester.tap(find.text('IT и разработка'));
       await tester.ensureVisible(find.text('Открыть ленту'));
       await tester.tap(find.text('Открыть ленту'));
+      expect(result?.fullName, 'Иван Иванов');
       expect(result?.group, 'БИСО-02-23');
       expect(result?.tags, contains('IT и разработка'));
       expect(result?.completed, true);
@@ -443,8 +448,11 @@ void main() {
     testWidgets('онбординг не предлагает вручную угадывать образование', (tester) async {
       final c=await container(); addTearDown(c.dispose);
       await tester.pumpWidget(wrap(c, OnboardingScreen(initial:const StudentProfile(),onDone:(_){})));
+      await tester.tap(find.text('Давайте знакомиться')); await tester.pumpAndSettle();
+      await tester.tap(find.text('Далее')); await tester.pumpAndSettle();
       expect(find.text('Учебная группа'), findsOneWidget);
       expect(find.text('Уровень и курс'), findsNothing);
+      await tester.tap(find.text('Далее')); await tester.pumpAndSettle();
       expect(find.text('Что вам интересно?'), findsOneWidget);
     });
 
@@ -466,8 +474,8 @@ void main() {
 
       // Welcome → «Начать опрос» → «Пропустить»: вопросы необязательны,
       // но сам факт опроса фиксируется, чтобы экран не возвращался.
-      await tester.ensureVisible(find.text('Настроить позже'));
-      await tester.tap(find.text('Настроить позже'));
+      await tester.ensureVisible(find.text('Сразу в ленту'));
+      await tester.tap(find.text('Сразу в ленту'));
       await tester.pump();
 
       // иначе онбординг будет показываться при каждом запуске
@@ -797,6 +805,9 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Опросы'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Закрытый опрос'));
+      await tester.drag(find.text('Закрытый опрос'), const Offset(0, -180));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Закрытый опрос'));
       await tester.pumpAndSettle();
@@ -2022,7 +2033,7 @@ void main() {
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Другое')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Профиль'));
+      await tester.tap(find.text('Профиль'));
       await tester.pumpAndSettle();
 
       expect(find.text('Институт'), findsOneWidget);

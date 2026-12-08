@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_route.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pinned_header_screen.dart';
-import '../../core/widgets/screen_header.dart';
 import '../../state/navigation_state.dart';
 import 'about_screen.dart';
 import 'profile_screen.dart';
@@ -25,13 +24,6 @@ class MoreScreen extends ConsumerWidget {
     return Scaffold(
       body: PinnedHeaderScreen(
         title: 'Другое',
-        actions: [
-          HeaderAction(
-            icon: Icons.person_outline_rounded,
-            tooltip: 'Профиль',
-            onTap: () => push(const ProfileScreen()),
-          ),
-        ],
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(pad, 12, pad, 24),

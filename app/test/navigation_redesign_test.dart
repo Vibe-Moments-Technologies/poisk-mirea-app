@@ -72,7 +72,7 @@ void main() {
     addTearDown(c.dispose);
     await tester.pumpWidget(fixture.wrap(c, const SettingsScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Док'));
+    await tester.tap(find.text('Нижняя панель'));
     await tester.pumpAndSettle();
     final reorder = tester.widget<ReorderableListView>(
       find.byType(ReorderableListView),
@@ -85,9 +85,11 @@ void main() {
     expect(c.read(dockProvider).length, 4);
     c.invalidate(dockProvider);
     expect(c.read(dockProvider).contains(AppPage.catalog), isFalse);
+    Navigator.of(tester.element(find.byType(SettingsScreen).last)).pop();
+    await tester.pumpAndSettle();
     await tester.pumpWidget(fixture.wrap(c, const RootShell()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Другое'));
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Другое')));
     await tester.pumpAndSettle();
     expect(find.text('Каталог'), findsOneWidget);
     await tester.tap(find.text('Каталог'));
