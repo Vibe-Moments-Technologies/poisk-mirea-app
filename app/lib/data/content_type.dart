@@ -11,12 +11,16 @@ class ContentType {
   final int sortOrder;
 
   static ContentType? tryParse(dynamic value) {
-    if (value is! Map) return null;
+    if (value is! Map) {
+      return null;
+    }
     final code = value['code'];
     final title = value['title'];
     final section = value['section'];
     if (code is! String || title is! String || section is! String ||
-        code.isEmpty || title.isEmpty || !{'events', 'career', 'surveys'}.contains(section)) return null;
+        code.isEmpty || title.isEmpty || !{'events', 'career', 'surveys'}.contains(section)) {
+      return null;
+    }
     return ContentType(code: code, title: title, section: section,
       isActive: value['is_active'] == true,
       sortOrder: (value['sort_order'] as num?)?.toInt() ?? 0);
