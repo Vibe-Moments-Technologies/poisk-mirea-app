@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,9 +38,11 @@ class SpotlightGallery extends ConsumerStatefulWidget {
     required this.banners,
     this.onOpenPost,
     this.onOpenForm,
+    this.active = true,
   });
 
   final List<SpotlightBanner> banners;
+  final bool active;
   final void Function(String publicId)? onOpenPost;
   final void Function(String formId)? onOpenForm;
 
@@ -47,100 +50,136 @@ class SpotlightGallery extends ConsumerStatefulWidget {
   ConsumerState<SpotlightGallery> createState() => _SpotlightGalleryState();
 }
 
-class _SpotlightGalleryState extends ConsumerState<SpotlightGallery> {
-  static const _height = 150.0;
-
-  // Физически бесконечный ряд начинается кратно 2, 3, 4 и 5: первый кадр
-  // всегда логический ноль, а границ у PageView просто нет.
+class _SpotlightGalleryState extends ConsumerState<SpotlightGallery>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _startPage = 60000;
-
-  late final PageController _controller = PageController(
-    viewportFraction: 0.86,
+  late final _controller = PageController(
+    viewportFraction: .9,
     initialPage: _startPage,
   );
-  late int _page = spotlightIndex(_startPage, widget.banners.length);
-
-  /// Автолистание включается от двух слайдов: один и так виден целиком.
-  /// Заодно это не мешает тестам — без таймера анимации нет и
-  /// `pumpAndSettle` не зависает.
-  bool get _autoScroll => widget.banners.length > 1;
+  late final _progress = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  );
+  int _physicalPage = _startPage;
+  Timer? _next;
+  bool _touching = false;
+  bool _foreground = true;
+  bool _enabled = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _progress.addStatusListener((status) {
+      if (status != AnimationStatus.completed || !_enabled) return;
+      _next = Timer(const Duration(milliseconds: 150), () {
+        if (!mounted ||
+            !_enabled ||
+            !widget.active ||
+            _touching ||
+            !_controller.hasClients) {
+          return;
+        }
+        _controller.nextPage(
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeInOut,
+        );
+      });
+    });
+  }
 
+  void _sync() {
+    _next?.cancel();
+    if (_enabled &&
+        widget.active &&
+        !_touching &&
+        _foreground &&
+        widget.banners.length > 1) {
+      if (_progress.isCompleted) _progress.reset();
+      _progress.forward();
+    } else {
+      _progress.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _enabled =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    _sync();
   }
 
   @override
   void didUpdateWidget(SpotlightGallery oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.banners.length != oldWidget.banners.length &&
-        widget.banners.isNotEmpty) {
-      // Физическая позиция контроллера остаётся, нормализуем только точку.
-      _page = spotlightIndex(_page, widget.banners.length);
-    }
+    if (oldWidget.banners.length != widget.banners.length) _progress.reset();
+    _sync();
+  }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _sync();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _next?.cancel();
+    _progress.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final count = widget.banners.length;
-    return Column(
-      children: [
-        SizedBox(
-          height: _height,
+    if (widget.banners.isEmpty) return const SizedBox.shrink();
+    return Listener(
+      onPointerDown: (_) {
+        _touching = true;
+        _sync();
+      },
+      onPointerUp: (_) {
+        _touching = false;
+        _sync();
+      },
+      onPointerCancel: (_) {
+        _touching = false;
+        _sync();
+      },
+      child: SizedBox(
+        height: 164,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification is ScrollEndNotification) _sync();
+            return false;
+          },
           child: PageView.builder(
             controller: _controller,
-            // Активная карточка всегда по центру, по бокам — одинаковые
-            // половинки соседних. При `padEnds: false` первая прижималась к
-            // краю: слева щели нет, справа большая, и лента перестаёт
-            // выглядеть бесконечной. Это верно и для двух слайдов: ряд
-            // виртуально бесконечный, поэтому сосед есть с обеих сторон.
-            padEnds: true,
-            // itemCount нет намеренно: физический ряд бесконечный, поэтому
-            // таймер не может упереться в последнюю страницу и отпружинить.
-            onPageChanged: (i) =>
-                setState(() => _page = spotlightIndex(i, count)),
+            onPageChanged: (i) {
+              setState(() => _physicalPage = i);
+              _progress.reset();
+              _sync();
+            },
             itemBuilder: (_, i) => Padding(
-              // Одинаковые боковые поля у всех карточек: размер не зависит
-              // от позиции, поэтому активная не «дышит».
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: _Card(
-                banner: widget.banners[spotlightIndex(i, count)],
+                banner:
+                    widget.banners[spotlightIndex(i, widget.banners.length)],
                 onOpenPost: widget.onOpenPost,
                 onOpenForm: widget.onOpenForm,
+                progress: i == _physicalPage
+                    ? _progress
+                    : const AlwaysStoppedAnimation<double>(0),
               ),
             ),
           ),
         ),
-        if (_autoScroll) ...[
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < count; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: i == _page ? 16 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: i == _page
-                        ? Theme.of(context).colorScheme.primary
-                        : AppColors.separator(context),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -149,7 +188,14 @@ class _SpotlightGalleryState extends ConsumerState<SpotlightGallery> {
 /// администратор её задал. Приоритет (контракт 6.3): пост (link_post) →
 /// анкета (link_form) → внешний URL → ничего.
 class _Card extends StatelessWidget {
-  const _Card({required this.banner, this.onOpenPost, this.onOpenForm});
+  const _Card({
+    required this.banner,
+    required this.progress,
+    this.onOpenPost,
+    this.onOpenForm,
+  });
+
+  final Animation<double> progress;
 
   final SpotlightBanner banner;
   final void Function(String publicId)? onOpenPost;
@@ -213,8 +259,8 @@ class _Card extends StatelessWidget {
                 ),
                 Positioned(
                   left: 14,
-                  right: 14,
-                  bottom: 12,
+                  right: hasLink ? 54 : 14,
+                  bottom: 14,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -239,6 +285,22 @@ class _Card extends StatelessWidget {
                     ],
                   ),
                 ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: AnimatedBuilder(
+                    animation: progress,
+                    builder: (_, _) => LinearProgressIndicator(
+                      value: progress.value,
+                      minHeight: 3,
+                      backgroundColor: Colors.white.withValues(alpha: .25),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
                 if (banner.linkFormId != null)
                   Positioned(
                     right: 10,
@@ -253,8 +315,8 @@ class _Card extends StatelessWidget {
                       kind: banner.linkPostId != null
                           ? _BadgeKind.post
                           : banner.linkFormId != null
-                              ? _BadgeKind.form
-                              : _BadgeKind.url,
+                          ? _BadgeKind.form
+                          : _BadgeKind.url,
                     ),
                   ),
               ],
@@ -274,21 +336,21 @@ class _OpenBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.35),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          switch (kind) {
-            _BadgeKind.post => Icons.article_rounded,
-            _BadgeKind.form => Icons.ballot_rounded,
-            _BadgeKind.url => Icons.open_in_new_rounded,
-          },
-          size: 14,
-          color: Colors.white,
-        ),
-      );
+    padding: const EdgeInsets.all(6),
+    decoration: BoxDecoration(
+      color: Colors.black.withValues(alpha: 0.35),
+      shape: BoxShape.circle,
+    ),
+    child: Icon(
+      switch (kind) {
+        _BadgeKind.post => Icons.article_rounded,
+        _BadgeKind.form => Icons.ballot_rounded,
+        _BadgeKind.url => Icons.open_in_new_rounded,
+      },
+      size: 14,
+      color: Colors.white,
+    ),
+  );
 }
 
 /// Обложка баннера. Правила те же, что у постов (см. post_image.dart):
@@ -317,18 +379,19 @@ class _Cover extends StatelessWidget {
       url: url,
       fit: BoxFit.cover,
       placeholder: place,
-      errorWidget: Builder(builder: (_) {
-        CrashReporting.report(
-          Exception('Spotlight cover: failed to load $url'),
-          StackTrace.current,
-          context: 'spotlight_cover_load:$url',
-        );
-        return place;
-      }),
+      errorWidget: Builder(
+        builder: (_) {
+          CrashReporting.report(
+            Exception('Spotlight cover: failed to load $url'),
+            StackTrace.current,
+            context: 'spotlight_cover_load:$url',
+          );
+          return place;
+        },
+      ),
     );
   }
 }
-
 
 class _FormStatusBadge extends ConsumerWidget {
   const _FormStatusBadge({required this.formId});
@@ -336,7 +399,8 @@ class _FormStatusBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final submitted = ref.watch(hasSubmittedFormProvider(formId)) ||
+    final submitted =
+        ref.watch(hasSubmittedFormProvider(formId)) ||
         ref.watch(formSubmissionsProvider).any((s) => s.formId == formId);
     final opened = ref.watch(localStoreProvider).hasOpenedForm(formId);
     if (!submitted && !opened) return const SizedBox.shrink();
@@ -351,7 +415,10 @@ class _FormStatusBadge extends ConsumerWidget {
       ),
       child: Text(
         text,
-        style: AppText.caption.copyWith(color: color, fontWeight: FontWeight.w700),
+        style: AppText.caption.copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

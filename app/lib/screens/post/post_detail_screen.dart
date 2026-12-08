@@ -230,7 +230,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   const Spacer(),
                   GlassIconButton(
                     icon: isFav ? Icons.star_rounded : Icons.star_border_rounded,
-                    color: isFav ? scheme.primary : Colors.white,
+                    color: isFav ? scheme.primary : scheme.onSurface,
                     tooltip: isFav ? 'Убрать из избранного' : 'В избранное',
                     onTap: _toggleFavorite,
                   ),

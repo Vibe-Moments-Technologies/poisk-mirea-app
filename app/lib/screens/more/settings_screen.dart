@@ -6,6 +6,7 @@ import '../../core/widgets/app_scroll.dart';
 import '../../core/widgets/glass_back_button.dart';
 import '../../core/widgets/settings_list.dart';
 import '../../state/providers.dart';
+import '../../state/navigation_state.dart';
 
 /// Настройки: оформление, данные, вход в «О приложении».
 ///
@@ -34,6 +35,9 @@ class SettingsScreen extends ConsumerWidget {
           AppInsets.screenBottom(context),
         ),
         children: [
+          const _GroupTitle('Док'),
+          const _DockEditor(),
+          const SizedBox(height: 24),
           const _GroupTitle('Оформление'),
           // RadioGroup управляет выбором на уровне группы: сами плитки
           // в новом Flutter не принимают groupValue/onChanged.
@@ -85,9 +89,9 @@ class _ThemeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RadioListTile<ThemeMode>(
-        value: mode,
-        title: Text(label, style: AppText.headline),
-      );
+    value: mode,
+    title: Text(label, style: AppText.headline),
+  );
 }
 
 class _GroupTitle extends StatelessWidget {
@@ -96,10 +100,114 @@ class _GroupTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
-        child: Text(
-          text.toUpperCase(),
-          style: AppText.section.copyWith(color: AppColors.secondaryLight),
+    padding: const EdgeInsets.only(left: 4, bottom: 8),
+    child: Text(
+      text.toUpperCase(),
+      style: AppText.section.copyWith(color: AppColors.secondaryLight),
+    ),
+  );
+}
+
+class _DockEditor extends ConsumerWidget {
+  const _DockEditor();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pages = ref.watch(dockProvider);
+    final middle = pages.where((p) => !p.fixed).toList();
+    final available = AppPage.values
+        .where((p) => !p.fixed && !pages.contains(p))
+        .toList();
+    void save(List<AppPage> value) =>
+        ref.read(dockProvider.notifier).save(value);
+    return SettingsGroup(
+      children: [
+        const ListTile(
+          leading: Icon(Icons.lock_outline),
+          title: Text('Лента'),
+          subtitle: Text('Всегда первая'),
         ),
-      );
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: middle.length,
+          onReorderItem: (oldIndex, newIndex) {
+            final next = [...middle];
+            next.insert(newIndex, next.removeAt(oldIndex));
+            save(next);
+          },
+          itemBuilder: (_, i) => ListTile(
+            key: ValueKey(middle[i]),
+            leading: Icon(middle[i].icon),
+            title: Text(middle[i].label),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Убрать ${middle[i].label}',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () => save([...middle]..removeAt(i)),
+                ),
+                Semantics(
+                  label: 'Порядок: ${middle[i].label}',
+                  onIncrease: i < middle.length - 1
+                      ? () {
+                          final next = [...middle];
+                          next.insert(i + 1, next.removeAt(i));
+                          save(next);
+                        }
+                      : null,
+                  onDecrease: i > 0
+                      ? () {
+                          final next = [...middle];
+                          next.insert(i - 1, next.removeAt(i));
+                          save(next);
+                        }
+                      : null,
+                  child: ReorderableDragStartListener(
+                    index: i,
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(
+                        Icons.drag_handle,
+                        semanticLabel: 'Перетащить',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const ListTile(
+          leading: Icon(Icons.lock_outline),
+          title: Text('Другое'),
+          subtitle: Text('Всегда последняя'),
+        ),
+        if (middle.length < 3)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final page in available)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: Text(page.label),
+                    onPressed: () => save([...middle, page]),
+                  ),
+              ],
+            ),
+          ),
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+            'До пяти кнопок. Перетащите средние кнопки за ручку справа. Остальные страницы доступны в «Другом».',
+            style: AppText.footnote,
+          ),
+        ),
+      ],
+    );
+  }
 }

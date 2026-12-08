@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 
@@ -213,15 +212,6 @@ ThemeData buildAppTheme(Brightness brightness) {
     ).apply(
       bodyColor: dark ? AppColors.labelDark : AppColors.labelLight,
       displayColor: dark ? AppColors.labelDark : AppColors.labelLight,
-    ),
-    // iOS-переходы на всех платформах: новый экран выезжает справа,
-    // предыдущий слегка уходит влево и гаснет. Дефолтный Material-«подъём»
-    // на Android выглядит дёргано рядом с нашим iOS-стилем.
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {
-        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      },
     ),
     // Чипсы и кнопки — единые скругления, без «разнобоя радиусов».
     chipTheme: ChipThemeData(

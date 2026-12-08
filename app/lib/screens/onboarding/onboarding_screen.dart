@@ -35,7 +35,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       padding: const EdgeInsets.all(24),
       children: [
         const SizedBox(height: 32),
-        Text('Жизнь ИКБ', style: Theme.of(context).textTheme.headlineLarge),
+        Text('Поиск МИРЭА', style: Theme.of(context).textTheme.headlineLarge),
         const SizedBox(height: 12),
         const Text('События института, карьерные возможности и опросы. Всё доступно без регистрации.'),
         const SizedBox(height: 32),

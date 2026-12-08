@@ -40,7 +40,10 @@ class FeedFilters {
       (institute != null ? 1 : 0) +
       (format != null ? 1 : 0) +
       (organizationId != null ? 1 : 0) +
-      (showArchived ? 1 : 0);
+      (showArchived ? 1 : 0) +
+      (source != null ? 1 : 0) +
+      (onlyUpcoming ? 1 : 0) +
+      (sortByPopularity ? 1 : 0);
 
   FeedFilters copyWith({
     String? query,
@@ -128,7 +131,7 @@ List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now, bool pr
       if (d != null && d.isBefore(DateTime(today.year, today.month, today.day))) return false;
     }
     if (q.isNotEmpty) {
-      final haystack = '${p.title} ${p.tags.join(' ')} ${p.organizationName ?? ''}'.toLowerCase();
+      final haystack = '${p.title} ${p.description} ${p.tags.join(' ')} ${p.organizationName ?? ''}'.toLowerCase();
       if (!haystack.contains(q)) return false;
     }
     return true;
@@ -221,4 +224,16 @@ List<Post> homeFeed(List<Post> posts, StudentProfile profile) {
     return (b.$1.publishedAt ?? DateTime(0)).compareTo(a.$1.publishedAt ?? DateTime(0));
   });
   return scored.map((e) => e.$1).toList();
+}
+
+/// Forms have no campus, format or organization relation; these constraints
+/// deliberately exclude them rather than showing results that fail a filter.
+bool matchesSurveyFilters(FormDefinition form, FeedFilters f) {
+  if (f.types.isNotEmpty && !f.types.contains('survey')) return false;
+  if (f.campus != null || f.institute != null || f.format != null ||
+      f.organizationId != null || f.source != null || f.tags.isNotEmpty || f.onlyUpcoming) {
+    return false;
+  }
+  if (f.showArchived != form.isExpired) return false;
+  return '${form.title} ${form.authorName ?? ''}'.toLowerCase().contains(f.query.trim().toLowerCase());
 }

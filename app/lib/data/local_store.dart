@@ -233,6 +233,9 @@ class LocalStore {
 
   Future<void> saveProfile(StudentProfile p) => _prefs.setString(_kProfile, jsonEncode(p.toJson()));
 
+  List<String>? get dockPages => _prefs.getStringList('dock_pages');
+  Future<void> saveDockPages(List<String> pages) => _prefs.setStringList('dock_pages', pages);
+
   // ---------- Тема ----------
   /// 'system' | 'light' | 'dark'
   String get themeMode => _prefs.getString(_kTheme) ?? 'system';

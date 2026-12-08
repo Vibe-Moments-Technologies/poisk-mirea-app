@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/app_route.dart';
 import '../state/providers.dart';
+import '../state/navigation_state.dart';
 import 'favorites/favorites_screen.dart';
 import 'home/home_screen.dart';
+import 'catalog/catalog_screen.dart';
+import 'surveys/surveys_screen.dart';
+import 'archive/archive_screen.dart';
+import 'org/organizations_screen.dart';
+import 'services/calendar_service_screen.dart';
 import 'more/more_screen.dart';
 import 'onboarding/onboarding_screen.dart';
-import 'services/services_screen.dart';
 
 class RootShell extends ConsumerStatefulWidget {
   const RootShell({super.key});
@@ -14,10 +21,11 @@ class RootShell extends ConsumerStatefulWidget {
 }
 
 class _RootShellState extends ConsumerState<RootShell> {
-  int _index = 0;
-  final _controllers = List.generate(4, (_) => ScrollController());
-  static const _screens = [HomeScreen(), ServicesScreen(), SavedScreen(), MoreScreen()];
-
+  AppPage _selected = AppPage.feed;
+  final _visited = {AppPage.feed};
+  final _controllers = {
+    for (final page in AppPage.values) page: ScrollController(),
+  };
   @override
   void initState() {
     super.initState();
@@ -30,42 +38,115 @@ class _RootShellState extends ConsumerState<RootShell> {
 
   @override
   void dispose() {
-    for (final controller in _controllers) { controller.dispose(); }
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  Widget _screen(AppPage page, {bool showBack = false, bool search = false}) =>
+      switch (page) {
+        AppPage.feed => HomeScreen(
+          onOpenCatalog: (search) => _open(AppPage.catalog, search: search),
+        ),
+        AppPage.catalog => CatalogScreen(
+          showBack: showBack,
+          startSearch: search,
+        ),
+        AppPage.surveys => SurveysScreen(showBack: showBack),
+        AppPage.saved => SavedScreen(showBack: showBack),
+        AppPage.calendar => CalendarServiceScreen(showBack: showBack),
+        AppPage.archive => ArchiveScreen(showBack: showBack),
+        AppPage.organizations => OrganizationsScreen(showBack: showBack),
+        AppPage.more => MoreScreen(onOpen: _open),
+      };
+  void _open(AppPage page, {bool search = false}) {
+    final dock = ref.read(dockProvider);
+    if (!dock.contains(page)) {
+      Navigator.of(
+        context,
+      ).push(appRoute(context, _screen(page, showBack: true, search: search)));
+      return;
+    }
+    if (_selected == page && !search) {
+      final controller = _controllers[page]!;
+      if (controller.hasClients) {
+        controller.animateTo(
+          0,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    }
+    setState(() {
+      _selected = page;
+      _visited.add(page);
+    });
+    if (search) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(catalogSearchProvider.notifier).open();
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider);
     if (!profile.completed) {
-      return OnboardingScreen(initial: profile,
+      return OnboardingScreen(
+        initial: profile,
         onDone: (p) async {
           final notifier = ref.read(profileProvider.notifier);
           await notifier.save(p);
-          if (p.group != null && p.group!.isNotEmpty) await notifier.setGroup(p.group!);
-        });
-    }
-    return Scaffold(
-      body: IndexedStack(index: _index, children: [
-        for (var i = 0; i < _screens.length; i++)
-          PrimaryScrollController(controller: _controllers[i], child: _screens[i]),
-      ]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (index) {
-          if (index == _index && _controllers[index].hasClients) {
-            _controllers[index].animateTo(0,
-              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-              curve: Curves.easeOut);
-          } else { setState(() => _index = index); }
+          if (p.group != null && p.group!.isNotEmpty) {
+            await notifier.setGroup(p.group!);
+          }
         },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Лента'),
-          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view_rounded), label: 'Сервисы'),
-          NavigationDestination(icon: Icon(Icons.bookmark_border), selectedIcon: Icon(Icons.bookmark), label: 'Сохранённое'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Профиль'),
+      );
+    }
+    final dock = ref.watch(dockProvider);
+    final selected = dock.contains(_selected) ? _selected : AppPage.more;
+    _visited.add(selected);
+    return Scaffold(
+      body: IndexedStack(
+        index: AppPage.values.indexOf(selected),
+        children: [
+          for (final page in AppPage.values)
+            KeyedSubtree(
+              key: ValueKey(page),
+              child: TickerMode(
+                enabled: page == selected,
+                child: _visited.contains(page)
+                    ? PrimaryScrollController(
+                        controller: _controllers[page]!,
+                        child: _screen(page),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
         ],
+      ),
+      bottomNavigationBar: NavigationBarTheme(
+        data: const NavigationBarThemeData(
+          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 11)),
+        ),
+        child: NavigationBar(
+          selectedIndex: dock.indexOf(selected),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+
+          onDestinationSelected: (i) => _open(dock[i]),
+          destinations: [
+            for (final page in dock)
+              NavigationDestination(
+                icon: Icon(page.icon),
+                selectedIcon: Icon(page.selectedIcon),
+                label: page.dockLabel,
+                tooltip: page.label,
+              ),
+          ],
+        ),
       ),
     );
   }

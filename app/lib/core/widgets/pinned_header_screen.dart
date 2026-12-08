@@ -60,6 +60,7 @@ class PinnedHeaderScreen extends StatelessWidget {
     final top = AppInsets.top(context, extra: 0);
 
     return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       // PrimaryScrollController слушает тап по активной вкладке дока
       // (scrollToTopNotifier в root_shell) и скроллит экран наверх.
       controller: controller ?? PrimaryScrollController.maybeOf(context),

@@ -21,7 +21,8 @@ import 'org_screen.dart';
 /// постов): страница открывается быстро. Шаблон страницы — как на главной:
 /// закреплённая шапка, фильтры в bottom sheet, поиск поверх.
 class OrganizationsScreen extends ConsumerStatefulWidget {
-  const OrganizationsScreen({super.key});
+  const OrganizationsScreen({super.key, this.showBack = true});
+  final bool showBack;
 
   @override
   ConsumerState<OrganizationsScreen> createState() =>
@@ -84,7 +85,7 @@ class _OrganizationsScreenState extends ConsumerState<OrganizationsScreen> {
                 ref.read(organizationsProvider.notifier).refresh(),
             child: PinnedHeaderScreen(
               title: 'Организации',
-              showBack: true,
+              showBack: widget.showBack,
               actions: [
                 HeaderAction(
                   icon: Icons.tune_rounded,

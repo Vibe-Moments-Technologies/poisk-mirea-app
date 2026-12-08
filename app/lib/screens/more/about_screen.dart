@@ -12,7 +12,7 @@ import 'licenses_screen.dart';
 const _appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0');
 const _appBuild = String.fromEnvironment('APP_BUILD', defaultValue: '1');
 
-/// «О приложении»: о нас, поддержка, версия и лицензии, копирайт.
+/// «О проекте»: о нас, поддержка, версия и лицензии, копирайт.
 ///
 /// Экран полноценный, а не системный диалог: в `showAboutDialog` нельзя ни
 /// разместить контакты, ни показать копирайт командной разработки.
@@ -27,7 +27,7 @@ class AboutScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const ScreenTitle('О приложении'),
+        title: const ScreenTitle('О проекте'),
         centerTitle: false,
         leading: const GlassBackButton(),
       ),

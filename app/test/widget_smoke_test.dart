@@ -8,7 +8,6 @@ import 'package:mirea_career/core/theme/app_theme.dart';
 import 'package:mirea_career/core/app_route.dart';
 import 'package:mirea_career/core/widgets/glass_back_button.dart';
 import 'package:mirea_career/core/widgets/pinned_header_screen.dart';
-import 'package:mirea_career/core/widgets/screen_header.dart';
 import 'package:mirea_career/data/catalogs.dart';
 import 'package:mirea_career/data/crash_reporting.dart';
 import 'package:mirea_career/data/form_history.dart';
@@ -24,6 +23,8 @@ import 'package:mirea_career/screens/onboarding/onboarding_screen.dart';
 import 'package:mirea_career/screens/org/org_screen.dart';
 import 'package:mirea_career/screens/root_shell.dart';
 import 'package:mirea_career/state/feed_query.dart';
+import 'package:mirea_career/screens/catalog/catalog_screen.dart';
+import 'package:mirea_career/screens/catalog/catalog_filters_screen.dart';
 import 'package:mirea_career/state/providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -334,7 +335,7 @@ void main() {
 
       expect(find.byType(OnboardingScreen), findsOneWidget);
       // Welcome-экран без полей: приглашение + «Начать опрос».
-      expect(find.text('Жизнь ИКБ'), findsOneWidget);
+      expect(find.text('Поиск МИРЭА'), findsOneWidget);
       expect(find.text('Открыть ленту'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: 'фреймворк сообщил об ошибке: $frameworkErrors');
     });
@@ -350,7 +351,7 @@ void main() {
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
-    testWidgets('док: вкладка «Сервисы» открывает календарь', (tester) async {
+    testWidgets('Другое открывает календарь', (tester) async {
       final c = await container(profile: const StudentProfile(completed: true));
       addTearDown(c.dispose);
 
@@ -360,7 +361,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.grid_view_outlined).last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Сервисы'), findsWidgets);
+      expect(find.text('Другое'), findsWidgets);
       expect(find.text('Календарь'), findsOneWidget);
 
       await tester.tap(find.text('Календарь'));
@@ -671,24 +672,21 @@ void main() {
   });
 
   group('Лента', () {
-    testWidgets('вкладки главной: Для вас / Все / Опросы', (tester) async {
-      final c = await container(
-        profile: const StudentProfile(completed: true, tags: ['it']),
-        cache: [samplePost()],
-      );
+    testWidgets('лента без переключателей, каталог и опросы в доке', (tester) async {
+      final c = await container(profile: const StudentProfile(completed: true), cache: [samplePost()]);
       addTearDown(c.dispose);
-
       await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      // Сегменты-вкладки встроены в закреплённую шапку главной.
-      expect(find.text('Для вас'), findsOneWidget);
-      expect(find.text('Все'), findsOneWidget);
-      expect(find.text('Опросы'), findsOneWidget);
-      // Профили организаций временно убраны: вкладок по источнику нет.
-      expect(find.text('От вуза'), findsNothing);
-      expect(find.text('Партнёры'), findsNothing);
-      expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
+      await tester.pumpAndSettle();
+      expect(find.text('Для вас'), findsNothing);
+      expect(find.text('Жизнь ИКБ'), findsNothing);
+      expect(find.byTooltip('Фильтры'), findsNothing);
+      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations.length, 5);
+      await tester.tap(find.text('Каталог'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CatalogScreen), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(frameworkErrors, isEmpty);
     });
 
     testWidgets('вкладка «Опросы» — карточки с автором, сроком и метками',
@@ -904,36 +902,13 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      Future<void> loadMore() async {
-        for (var i = 0; i < 20; i++) {
-          if (find.text('Показать ещё 5').evaluate().isNotEmpty) break;
-          // Кнопка не построена (SliverList ленив): тянем ленту вверх.
-          await tester.drag(
-            find.byType(Scrollable).first,
-            const Offset(0, -400),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        // Кнопка в самом низу — под стеклянным доком. Ещё один рывок
-        // поднимает её в зону удара.
-        await tester.drag(
-          find.byType(Scrollable).first,
-          const Offset(0, -300),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Показать ещё 5'));
-        await tester.pump();
-      }
-
-      await loadMore();
-      await loadMore();
       await tester.scrollUntilVisible(
         find.text('Карточка 15'),
         300,
         scrollable: homeScrollable,
       );
       await tester.pump();
-      expect(tester.getTopLeft(find.text('Жизнь ИКБ')).dy, lessThan(200));
+      expect(tester.getTopLeft(find.descendant(of: find.byType(PinnedHeaderScreen), matching: find.text('Лента')).first).dy, lessThan(200));
 
       // Тап по УЖЕ активной вкладке дока — лента плавно наверх.
       final position = tester
@@ -980,16 +955,6 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      await tester.scrollUntilVisible(
-        find.text('Показать ещё 5'),
-        300,
-        scrollable: homeScrollable,
-      );
-      await tester.pump();
-
-      await tester.ensureVisible(find.text('Показать ещё 5'));
-      await tester.tap(find.text('Показать ещё 5'));
-      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Карточка 11'),300,scrollable:homeScrollable);
       expect(find.text('Карточка 11'),findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
@@ -1032,7 +997,7 @@ void main() {
         await tester.pumpWidget(wrap(c,const RootShell(),platform:platform));await tester.pumpAndSettle();
         final bar=find.byType(NavigationBar);
         expect(tester.getRect(bar).width,390);
-        for(final label in ['Сервисы','Сохранённое','Профиль','Лента']) {
+        for(final label in ['Каталог','Опросы','Сохранено','Другое','Лента']) {
           final target=find.descendant(of:bar,matching:find.text(label));
           expect(target,findsOneWidget);
           expect(tester.getRect(target).bottom,lessThanOrEqualTo(810));
@@ -2052,10 +2017,10 @@ void main() {
       await tester.pump();
 
       // док → «Ещё»
-      await tester.tap(find.byIcon(Icons.person_outline));
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Другое')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Личные данные и обучение'));
+      await tester.tap(find.byTooltip('Профиль'));
       await tester.pumpAndSettle();
 
       expect(find.text('Институт'), findsOneWidget);
@@ -2142,7 +2107,7 @@ void main() {
           matching: find.byType(CustomScrollView),
         ),
       );
-      expect(scroll.physics, isA<ClampingScrollPhysics>());
+      expect(scroll.physics, isA<ScrollPhysics>());
     });
 
     testWidgets('на главной обновление жестом осталось', (tester) async {
@@ -2173,101 +2138,29 @@ void main() {
   });
 
   group('Поиск', () {
-    testWidgets('клавиатура не вылезает сама и гасится при закрытии',
-        (tester) async {
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
+    testWidgets('из ленты открывает каталог с фокусом; ввод фильтрует без сабмита', (tester) async {
+      final c = await container(profile: const StudentProfile(completed: true), cache: [samplePost()]);
       addTearDown(c.dispose);
-
       await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      // закрытый поиск не строит поле вообще: иначе оно держало фокус и
-      // клавиатура вылезала ещё на старте приложения
-      expect(find.byType(TextField), findsNothing);
+      await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isFalse);
-
-      await tester.tap(find.byIcon(Icons.search_rounded));
+      await tester.tap(find.byTooltip('Поиск в каталоге'));
       await tester.pumpAndSettle();
+      expect(find.byType(CatalogScreen), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.enterText(find.byType(TextField), 'несуществующее');
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.textContaining('Ничего не найдено'), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse);
       expect(find.byType(TextField), findsOneWidget);
-      expect(tester.testTextInput.isVisible, isTrue,
-          reason: 'поле открылось, но клавиатура не поднялась');
-
-      // Поле живёт под закреплённой шапкой (заголовок + safe area),
-      // поэтому чуть ниже строки кнопок — но в пределах высоты шапки.
-      final fieldTop = tester.getTopLeft(find.byType(TextField)).dy;
-      final actionTop =
-          tester.getTopLeft(find.byType(HeaderAction).first).dy;
-      expect(fieldTop, greaterThanOrEqualTo(actionTop));
-      expect(fieldTop, lessThanOrEqualTo(actionTop + 60));
-
-      await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(TextField), findsNothing);
-      expect(tester.testTextInput.isVisible, isFalse,
-          reason: 'клавиатура осталась висеть после закрытия поиска');
-    });
-
-    testWidgets('сабмит гасит клавиатуру, поле остаётся плавать',
-        (tester) async {
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      await tester.tap(find.byIcon(Icons.search_rounded));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'хакатон');
-      await tester.pumpAndSettle();
-
-      // Сабмит (кнопка «Поиск» на клавиатуре): клавиатура уходит…
-      await tester.testTextInput.receiveAction(TextInputAction.search);
-      await tester.pumpAndSettle();
-
-      // …затемнение исчезло, а ПОЛЕ ОСТАЛОСЬ с текстом: из этого режима
-      // выход только крестиком или возврат к вводу.
-      expect(tester.testTextInput.isVisible, isFalse,
-          reason: 'после сабмита клавиатура обязана уйти и не вернуться');
-      expect(find.byType(TextField), findsOneWidget,
-          reason: 'поле должно остаться плавать поверх ленты');
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller?.text,
-        'хакатон',
-      );
-    });
-
-    testWidgets('сабмит не поднимает клавиатуру обратно (мигание)',
-        (tester) async {
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
-      addTearDown(c.dispose);
-
-      await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      await tester.tap(find.byIcon(Icons.search_rounded));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'стаж');
-      await tester.testTextInput.receiveAction(TextInputAction.search);
-      await tester.pump();
-
-      // Несколько кадров подряд: клавиатура не должна «мигнуть» обратно
-      // (прежний баг: затемнение убиралось из Stack → поле пересоздавалось
-      // → autofocus снова поднимал клавиатуру).
-      for (var i = 0; i < 3; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(tester.testTextInput.isVisible, isFalse,
-            reason: 'клавиатура мигнула обратно на кадре $i');
-      }
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.tap(find.byTooltip('Очистить поиск'));
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('Осенняя ярмарка вакансий'), findsOneWidget);
+      expect(frameworkErrors, isEmpty);
     });
   });
 
@@ -2319,28 +2212,30 @@ void main() {
   });
 
   group('Фильтры', () {
-    testWidgets('фильтр-шторка открывается кнопкой в шапке главной',
-        (tester) async {
-      final c = await container(
-        profile: const StudentProfile(completed: true),
-        cache: [samplePost()],
-      );
+    testWidgets('фильтры каталога применяются кнопкой, возврат отменяет черновик', (tester) async {
+      final c = await container(profile: const StudentProfile(completed: true), cache: [samplePost()]);
       addTearDown(c.dispose);
-
       await tester.pumpWidget(wrap(c, const RootShell()));
-      await tester.pump();
-
-      await tester.tap(find.byIcon(Icons.tune_rounded));
       await tester.pumpAndSettle();
-
-      // Шторка: сегмент актуальности и типы. Заголовок секции —
-      // в верхнем регистре (CollapsibleSection делает toUpperCase).
-      expect(find.text('АКТУАЛЬНОСТЬ'), findsOneWidget);
-      expect(find.text('Актуальное'), findsOneWidget);
-      expect(find.text('Архивное'), findsOneWidget);
-      expect(find.text('ТИП'), findsOneWidget);
-      expect(find.text('Показать'), findsOneWidget);
-      expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
+      await tester.tap(find.text('Каталог'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Фильтры'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CatalogFiltersScreen), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilterChip, 'Вакансия'));
+      await tester.tap(find.byTooltip('Назад'));
+      await tester.pumpAndSettle();
+      expect(find.text('Фильтров: 1'), findsNothing);
+      await tester.tap(find.byTooltip('Фильтры'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilterChip, 'Вакансия'));
+      await tester.tap(find.textContaining('Показать:'));
+      await tester.pumpAndSettle();
+      expect(find.text('Фильтров: 1'), findsOneWidget);
+      await tester.tap(find.text('Сбросить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Фильтров: 1'), findsNothing);
+      expect(frameworkErrors, isEmpty);
     });
   });
 

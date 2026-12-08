@@ -15,7 +15,8 @@ import '../post/post_detail_screen.dart';
 /// «Ещё». Обе сущности про «моё, сохранённое на устройстве» — они живут
 /// в одной вкладке с переключателем наверху, как вкладки главной.
 class SavedScreen extends StatefulWidget {
-  const SavedScreen({super.key});
+  const SavedScreen({super.key, this.showBack = false});
+  final bool showBack;
 
   @override
   State<SavedScreen> createState() => _SavedScreenState();
@@ -31,8 +32,9 @@ class _SavedScreenState extends State<SavedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PinnedHeaderScreen(
+    return Scaffold(body: PinnedHeaderScreen(
       title: 'Сохранённое',
+      showBack: widget.showBack,
       tabs: PinnedTabStrip(
         segments: _tabs,
         selected: _tab,
@@ -44,7 +46,7 @@ class _SavedScreenState extends State<SavedScreen> {
         else
           const _FormsList(),
       ],
-    );
+    ));
   }
 }
 
