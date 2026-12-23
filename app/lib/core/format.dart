@@ -71,13 +71,8 @@ String plural(int n, String one, String few, String many) {
   return many;
 }
 
-/// Компактный обратный отсчёт до дедлайна: «3d 5h», «2h 15m», «45m».
-///
-/// Формат Nd/Nh/Nm/Ns — один символ на единицу, без слов «Осталось N дней»:
-/// длинная подпись не влезала в верхнюю строку карточки и обрезалась.
-/// Показывается только в последние 7 дней: за месяц до события
-/// плашка только шумит.
-/// null — если дедлайна нет, он прошёл или до него больше 7 дней.
+/// Одна крупнейшая единица до дедлайна: «3д», «2ч», «45м».
+/// Показывается только в последние семь дней.
 String? urgencyLabel(DateTime? end) {
   if (end == null) return null;
   var left = end.difference(DateTime.now()).inSeconds;
@@ -91,11 +86,11 @@ String? urgencyLabel(DateTime? end) {
   final minutes = left ~/ 60;
   final seconds = left % 60;
 
-  // Крупные единицы + одна соседняя для точности: «12d 3h», «5h 20m».
-  if (days > 0) return '${days}d ${hours}h';
-  if (hours > 0) return '${hours}h ${minutes}m';
-  if (minutes > 0) return '${minutes}m ${seconds}s';
-  return '${seconds}s';
+  // Мелкие единицы не добавляют визуальный шум в бейдже.
+  if (days > 0) return '$daysд';
+  if (hours > 0) return '$hoursч';
+  if (minutes > 0) return '$minutesм';
+  return '$secondsс';
 }
 
 /// Подпись для завершившегося: «Завершилось 3 дня назад».

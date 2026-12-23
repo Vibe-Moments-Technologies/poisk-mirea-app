@@ -1,3 +1,5 @@
+import '../../core/widgets/group_field.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +10,7 @@ import '../../core/widgets/settings_list.dart';
 import '../../data/catalogs.dart';
 import '../../data/local_store.dart';
 import '../../data/models.dart';
+import '../../data/interest_option.dart';
 import '../../state/providers.dart';
 
 /// Локальный профиль студента. Каждая строка открывается и правится отдельно.
@@ -34,7 +37,7 @@ class ProfileScreen extends ConsumerWidget {
           AppInsets.screenBottom(context),
         ),
         children: [
-          _Section('СТУДЕНТ'),
+          const _Section('ЛИЧНЫЕ ДАННЫЕ'),
           SettingsGroup(
             children: [
               SettingsTile(
@@ -54,25 +57,95 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ),
               SettingsTile(
+                icon: Icons.cake_outlined,
+                title: 'Дата рождения',
+                subtitle: profile.birthDate ?? 'Не указана',
+                onTap: () async {
+                  if (profile.birthDate != null) {
+                    final action = await showModalBottomSheet<String>(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (sheetContext) => SafeArea(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ListTile(
+                              title: const Text('Изменить дату'),
+                              onTap: () => Navigator.pop(sheetContext, 'edit'),
+                            ),
+                            ListTile(
+                              title: const Text('Удалить дату'),
+                              onTap: () => Navigator.pop(sheetContext, 'clear'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (!context.mounted || action == null) return;
+                    if (action == 'clear') {
+                      await ref
+                          .read(profileProvider.notifier)
+                          .save(profile.copyWith(clearBirthDate: true));
+                      return;
+                    }
+                  }
+                  final date = await showDatePicker(
+                    context: context,
+                    initialDate:
+                        DateTime.tryParse(profile.birthDate ?? '') ??
+                        DateTime(2005),
+                    firstDate: DateTime(1900),
+                    lastDate: DateTime.now(),
+                  );
+                  if (date != null && context.mounted) {
+                    await ref
+                        .read(profileProvider.notifier)
+                        .save(
+                          profile.copyWith(
+                            birthDate: date.toIso8601String().substring(0, 10),
+                          ),
+                        );
+                  }
+                },
+              ),
+              SettingsTile(
+                icon: Icons.person_outline,
+                title: 'Пол',
+                subtitle: profile.gender == 'female'
+                    ? 'Женский'
+                    : profile.gender == 'male'
+                    ? 'Мужской'
+                    : 'Не указан',
+                onTap: () async {
+                  final value = await showModalBottomSheet<String>(
+                    context: context,
+                    showDragHandle: true,
+                    builder: (_) => _ChoiceSheet(
+                      title: 'Пол',
+                      selected: profile.gender,
+                      choices: const [
+                        ('female', 'Женский'),
+                        ('male', 'Мужской'),
+                      ],
+                    ),
+                  );
+                  if (value != null && context.mounted) {
+                    await ref
+                        .read(profileProvider.notifier)
+                        .save(
+                          profile.copyWith(
+                            gender: value,
+                            clearGender: value.isEmpty,
+                          ),
+                        );
+                  }
+                },
+              ),
+              SettingsTile(
                 icon: Icons.badge_outlined,
                 title: 'Группа',
                 subtitle: profile.group ?? 'Не указана',
-                onTap: () => _editText(
-                  context,
-                  ref,
-                  profile,
-                  title: 'Группа',
-                  value: profile.group ?? '',
-                  hint: 'Например, ИКБО-01-23',
-                  // Курс пересчитывается из года в номере группы.
-                  apply: (v) => v.isEmpty
-                      ? profile.copyWith(clearGroup: true, clearCourse: true, clearLevel: true)
-                      : profile.copyWith(
-                          group: v,
-                          course: StudentProfile.courseFromGroup(v),
-                          level: StudentProfile.levelFromGroup(v) ?? profile.level,
-                        ),
-                ),
+                onTap: () => _editGroup(context, ref, profile),
               ),
             ],
           ),
@@ -86,29 +159,35 @@ class ProfileScreen extends ConsumerWidget {
                 // Подпись — из справочника БД: панель правит названия,
                 // профиль следует за ней, как и опрос при входе.
                 subtitle: _instituteLabel(ref, profile),
-                onTap: () => _pickInstitute(context, ref, profile),
+                onTap: profile.group == null
+                    ? () => _pickInstitute(context, ref, profile)
+                    : null,
               ),
               SettingsTile(
                 icon: Icons.chair_rounded,
                 title: 'Кафедра',
                 subtitle: profile.department ?? 'Не указана',
-                onTap: () => _editText(
-                  context,
-                  ref,
-                  profile,
-                  title: 'Кафедра',
-                  value: profile.department ?? '',
-                  hint: 'Например, КБ-11',
-                  apply: (v) => v.isEmpty
-                      ? profile.copyWith(clearDepartment: true)
-                      : profile.copyWith(department: v),
-                ),
+                onTap: profile.group != null
+                    ? null
+                    : () => _editText(
+                        context,
+                        ref,
+                        profile,
+                        title: 'Кафедра',
+                        value: profile.department ?? '',
+                        hint: 'Например, КБ-11',
+                        apply: (v) => v.isEmpty
+                            ? profile.copyWith(clearDepartment: true)
+                            : profile.copyWith(department: v),
+                      ),
               ),
               SettingsTile(
                 icon: Icons.layers_rounded,
                 title: 'Уровень обучения',
                 subtitle: _levelLabel(ref, profile),
-                onTap: () => _pickLevel(context, ref, profile),
+                onTap: profile.group == null
+                    ? () => _pickLevel(context, ref, profile)
+                    : null,
               ),
               SettingsTile(
                 icon: Icons.grade_rounded,
@@ -116,8 +195,10 @@ class ProfileScreen extends ConsumerWidget {
                 subtitle: profile.course == null
                     ? 'Не указан'
                     : '${profile.course}-й курс'
-                        '${_semesterOf(profile.course!)}',
-                onTap: () => _pickCourse(context, ref, profile),
+                          ', ${profile.semester ?? profile.course! * 2 - 1}-й семестр',
+                onTap: profile.group == null
+                    ? () => _pickCourse(context, ref, profile)
+                    : null,
               ),
             ],
           ),
@@ -140,8 +221,10 @@ class ProfileScreen extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               'Данные профиля хранятся на устройстве и помогают настроить ленту.',
-              style: AppText.footnote
-                  .copyWith(color: AppColors.secondaryLight, height: 1.5),
+              style: AppText.footnote.copyWith(
+                color: AppColors.secondaryLight,
+                height: 1.5,
+              ),
               textAlign: TextAlign.center,
             ),
           ),
@@ -150,11 +233,46 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  /// Семестр по курсу: до января — осенний, после — весенний.
-  static String _semesterOf(int course) {
-    final month = DateTime.now().month;
-    final sem = month >= 9 || month == 1 ? 'осенний' : 'весенний';
-    return ', $sem семестр';
+  static Future<void> _editGroup(
+    BuildContext context,
+    WidgetRef ref,
+    StudentProfile profile,
+  ) async {
+    final controller = TextEditingController(text: profile.group);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Учебная группа'),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: GroupField(controller: controller),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, controller.text),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || !context.mounted) return;
+    final found = await ref.read(profileProvider.notifier).setGroup(value);
+    if (!found && value.trim().isNotEmpty && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Группа сохранена. Данные обучения пока не найдены в справочнике.',
+          ),
+        ),
+      );
+    }
   }
 
   /// Выбор курса: шторка 1–6.
@@ -169,13 +287,13 @@ class ProfileScreen extends ConsumerWidget {
       builder: (_) => _ChoiceSheet(
         title: 'Курс',
         selected: profile.course?.toString(),
-        choices: [
-          for (var i = 1; i <= 6; i++) ('$i', '$i-й курс'),
-        ],
+        choices: [for (var i = 1; i <= 6; i++) ('$i', '$i-й курс')],
       ),
     );
     if (value == null || !context.mounted) return;
-    await ref.read(profileProvider.notifier).save(
+    await ref
+        .read(profileProvider.notifier)
+        .save(
           value.isEmpty
               ? profile.copyWith(clearCourse: true)
               : profile.copyWith(course: int.parse(value)),
@@ -214,8 +332,7 @@ class ProfileScreen extends ConsumerWidget {
             child: const Text('Отмена'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.of(d).pop(controller.text.trim()),
+            onPressed: () => Navigator.of(d).pop(controller.text.trim()),
             child: const Text('Сохранить'),
           ),
         ],
@@ -230,30 +347,38 @@ class ProfileScreen extends ConsumerWidget {
   static String _instituteLabel(WidgetRef ref, StudentProfile profile) {
     if (profile.institute == null) return 'Не указан';
     final db = ref.watch(onboardingCatalogProvider).value;
-    final list = db?.institutes ??
-        [for (final i in Catalogs.institutes) InstituteRef(code: i.id, title: i.title, short: i.short)];
+    final list =
+        db?.institutes ??
+        [
+          for (final i in Catalogs.institutes)
+            InstituteRef(code: i.id, title: i.title, short: i.short),
+        ];
     return list
-        .where((i) => i.code == profile.institute)
-        .map((i) => i.short)
-        .firstOrNull ?? 'Не указан';
+            .where((i) => i.code == profile.institute)
+            .map((i) => i.short)
+            .firstOrNull ??
+        'Не указан';
   }
 
   /// Подпись «Уровень обучения»: справочник БД.
   static String _levelLabel(WidgetRef ref, StudentProfile profile) {
     if (profile.level == null) return 'Не указан';
     final db = ref.watch(onboardingCatalogProvider).value;
-    final list = db?.levels ??
+    final list =
+        db?.levels ??
         [for (final l in Catalogs.levels) LevelRef(code: l.id, title: l.title)];
     return list
-        .where((l) => l.code == profile.level)
-        .map((l) => l.title)
-        .firstOrNull ?? 'Не указан';
+            .where((l) => l.code == profile.level)
+            .map((l) => l.title)
+            .firstOrNull ??
+        'Не указан';
   }
 
   /// Подпись «Интересы»: список БД, значения профиля уже титулы.
   static String _interestsLabel(WidgetRef ref, StudentProfile profile) {
     if (profile.tags.isEmpty) return 'Не выбраны';
-    final db = ref.watch(interestsProvider).value ??
+    final db =
+        ref.watch(interestsProvider).value ??
         Catalogs.interests.map((i) => i.title).toList();
     return profile.tags
         .map((t) => db.contains(t) ? t : t) // титул и есть значение
@@ -267,8 +392,12 @@ class ProfileScreen extends ConsumerWidget {
     StudentProfile profile,
   ) async {
     final catalog = ref.read(onboardingCatalogProvider).value;
-    final institutes = catalog?.institutes ??
-        [for (final i in Catalogs.institutes) InstituteRef(code: i.id, title: i.title, short: i.short)];
+    final institutes =
+        catalog?.institutes ??
+        [
+          for (final i in Catalogs.institutes)
+            InstituteRef(code: i.id, title: i.title, short: i.short),
+        ];
     final value = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -279,8 +408,12 @@ class ProfileScreen extends ConsumerWidget {
       ),
     );
     if (value == null || !context.mounted) return;
-    await ref.read(profileProvider.notifier).save(
-          value.isEmpty ? profile.copyWith(clearInstitute: true) : profile.copyWith(institute: value),
+    await ref
+        .read(profileProvider.notifier)
+        .save(
+          value.isEmpty
+              ? profile.copyWith(clearInstitute: true)
+              : profile.copyWith(institute: value),
         );
   }
 
@@ -290,7 +423,8 @@ class ProfileScreen extends ConsumerWidget {
     StudentProfile profile,
   ) async {
     final catalog = ref.read(onboardingCatalogProvider).value;
-    final levels = catalog?.levels ??
+    final levels =
+        catalog?.levels ??
         [for (final l in Catalogs.levels) LevelRef(code: l.id, title: l.title)];
     final value = await showModalBottomSheet<String>(
       context: context,
@@ -302,8 +436,12 @@ class ProfileScreen extends ConsumerWidget {
       ),
     );
     if (value == null || !context.mounted) return;
-    await ref.read(profileProvider.notifier).save(
-          value.isEmpty ? profile.copyWith(clearLevel: true) : profile.copyWith(level: value),
+    await ref
+        .read(profileProvider.notifier)
+        .save(
+          value.isEmpty
+              ? profile.copyWith(clearLevel: true)
+              : profile.copyWith(level: value),
         );
   }
 
@@ -318,7 +456,9 @@ class ProfileScreen extends ConsumerWidget {
       builder: (_) => _InterestsSheet(selected: profile.tags),
     );
     if (value == null || !context.mounted) return;
-    await ref.read(profileProvider.notifier).save(profile.copyWith(tags: value));
+    await ref
+        .read(profileProvider.notifier)
+        .save(profile.copyWith(tags: value));
   }
 }
 
@@ -328,12 +468,12 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
-        child: Text(
-          text,
-          style: AppText.section.copyWith(color: AppColors.secondaryLight),
-        ),
-      );
+    padding: const EdgeInsets.only(left: 4, bottom: 8),
+    child: Text(
+      text,
+      style: AppText.section.copyWith(color: AppColors.secondaryLight),
+    ),
+  );
 }
 
 /// Список вариантов с «Не указывать» в конце.
@@ -394,8 +534,12 @@ class _InterestsSheetState extends ConsumerState<_InterestsSheet> {
     // Значения профиля — сами титулы из справочника БД: сверка прямая,
     // без конверсии id → title (раньше лист сверялся по id локального
     // каталога и «терял» выбранные теги после правок в панели).
-    final titles = ref.watch(interestsProvider).value ??
-        Catalogs.interests.map((i) => i.title).toList();
+    final options =
+        ref.watch(interestOptionsProvider).value ??
+        [
+          for (final item in Catalogs.interests)
+            InterestOption(item.title, 'Общее'),
+        ];
 
     return SafeArea(
       top: false,
@@ -407,20 +551,29 @@ class _InterestsSheetState extends ConsumerState<_InterestsSheet> {
           children: [
             Text('Интересы', style: AppText.title),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final t in titles)
-                  FilterChip(
-                    label: Text(t),
-                    selected: chosen.contains(t),
-                    onSelected: (on) => setState(() {
-                      on ? chosen.add(t) : chosen.remove(t);
-                    }),
-                  ),
-              ],
-            ),
+            for (final group in groupInterests(options).entries) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 6),
+                child: Text(
+                  group.key,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in group.value)
+                    FilterChip(
+                      label: Text(t),
+                      selected: chosen.contains(t),
+                      onSelected: (on) => setState(() {
+                        on ? chosen.add(t) : chosen.remove(t);
+                      }),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(chosen.toList()),
@@ -449,16 +602,18 @@ String profileSummary(
   return [
     if (profile.institute != null)
       institutes
-          .where((i) => i.code == profile.institute)
-          .map((i) => i.short)
-          .firstOrNull ?? '—',
+              .where((i) => i.code == profile.institute)
+              .map((i) => i.short)
+              .firstOrNull ??
+          '—',
     if (profile.department != null) profile.department,
     if (profile.course != null) '${profile.course} курс',
     if (profile.level != null)
       levels
-          .where((l) => l.code == profile.level)
-          .map((l) => l.title)
-          .firstOrNull ?? '—',
+              .where((l) => l.code == profile.level)
+              .map((l) => l.title)
+              .firstOrNull ??
+          '—',
     if (profile.tags.isNotEmpty) '${profile.tags.length} интересов',
   ].join(' · ');
 }

@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_route.dart';
+import '../../core/widgets/glass_back_button.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import '../post/post_detail_screen.dart';
 
 class CalendarServiceScreen extends ConsumerStatefulWidget {
-  const CalendarServiceScreen({super.key});
+  const CalendarServiceScreen({super.key, this.showBack = true});
+  final bool showBack;
 
   @override
   ConsumerState<CalendarServiceScreen> createState() =>
@@ -53,6 +55,8 @@ class _CalendarServiceScreenState extends ConsumerState<CalendarServiceScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const ScreenTitle('Календарь'),
+        automaticallyImplyLeading: false,
+        leading: widget.showBack ? const GlassBackButton() : null,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

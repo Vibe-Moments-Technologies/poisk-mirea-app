@@ -60,6 +60,7 @@ class PinnedHeaderScreen extends StatelessWidget {
     final top = AppInsets.top(context, extra: 0);
 
     return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       // PrimaryScrollController слушает тап по активной вкладке дока
       // (scrollToTopNotifier в root_shell) и скроллит экран наверх.
       controller: controller ?? PrimaryScrollController.maybeOf(context),
@@ -157,7 +158,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
           ),
           if (overlapsContent)
             Container(
-              height: 0.5,
+              height: 0,
               color: AppColors.separator(context),
             ),
           SizedBox(height: bottom),
@@ -168,6 +169,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_HeaderDelegate old) =>
+      old.actions != actions ||
       old.title != title ||
       old.background != background ||
       old.bottom != bottom ||

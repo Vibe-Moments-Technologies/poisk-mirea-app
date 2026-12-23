@@ -22,7 +22,8 @@ import '../post/post_detail_screen.dart';
 /// возврате на главную она показывала пустоту — архивные посты мгновенно
 /// отсеивались фильтром актуальности. Локальный state не трогает главную.
 class ArchiveScreen extends ConsumerStatefulWidget {
-  const ArchiveScreen({super.key});
+  const ArchiveScreen({super.key, this.showBack = true});
+  final bool showBack;
 
   @override
   ConsumerState<ArchiveScreen> createState() => _ArchiveScreenState();
@@ -103,7 +104,8 @@ class _ArchiveScreenState extends ConsumerState<ArchiveScreen> {
           ),
           const SizedBox(width: 4),
         ],
-        leading: const GlassBackButton(),
+        automaticallyImplyLeading: false,
+        leading: widget.showBack ? const GlassBackButton() : null,
       ),
       body: Stack(
         children: [

@@ -1,4 +1,4 @@
-/// Модели данных, приходящие из Supabase. Чистые immutable-классы без кодогенерации.
+/// Модели данных, приходящие из PocketBase. Чистые immutable-классы без кодогенерации.
 library;
 
 /// Институт из справочника БД (коллекция institutes).
@@ -259,13 +259,12 @@ class FormDefinition {
 
   /// Срок вышел (end_date в прошлом) и опрос не закрыт вручную:
   /// архив — из активной ленты опросов убирается, отвечать нельзя.
-  /// Конец дня: дата «5 ноября» действительна до 23:59:59 включительно.
+  /// Момент окончания задаётся сервером при сохранении даты в консоли.
   bool get isExpired {
     if (isClosed) return false;
     final end = endDate;
     if (end == null) return false;
-    final endOfDay = DateTime(end.year, end.month, end.day, 23, 59, 59);
-    return DateTime.now().isAfter(endOfDay);
+    return DateTime.now().isAfter(end);
   }
 
   /// Опрос закрыт (вручную или по сроку): форму не показываем.
@@ -387,6 +386,7 @@ class Post {
     this.tags = const [],
     this.isFeatured = false,
     this.priorityWeight = 0,
+    this.audience = const {},
     this.viewsCount = 0,
     this.favoritesCount = 0,
     this.formId,
@@ -447,6 +447,7 @@ class Post {
   final List<String> tags;
   final bool isFeatured;
   final int priorityWeight;
+  final Map<String, dynamic> audience;
   final int viewsCount;
   final int favoritesCount;
   final String? formId;
@@ -539,7 +540,7 @@ class Post {
     final title = json['title'];
     if (id is! String || title is! String) return null;
     final expand = json['expand'] as Map<String, dynamic>?;
-    final orgJson = expand?['organization'];
+    final orgJson = expand?['organization'] ?? json['organizations'];
     final org = orgJson is Map ? Organization.tryParse(orgJson) : null;
     final formJson = expand?['form'];
     final form = formJson is Map ? FormDefinition.tryParse(formJson) : null;
@@ -552,7 +553,7 @@ class Post {
 
     return Post(
       id: id,
-      organizationId: json['organization'] as String? ?? org?.id ?? '',
+      organizationId: json['organization'] as String? ?? json['organization_id'] as String? ?? org?.id ?? '',
       title: title,
       description: json['description'] as String? ?? '',
       type: json['type'] as String? ?? 'event',
@@ -581,6 +582,7 @@ class Post {
       tags: _strList(json['tags']),
       isFeatured: json['is_featured'] as bool? ?? false,
       priorityWeight: (json['priority_weight'] as num?)?.toInt() ?? 0,
+      audience: json['audience'] is Map ? Map<String, dynamic>.from(json['audience'] as Map) : const {},
       viewsCount: (json['views_count'] as num?)?.toInt() ?? 0,
       favoritesCount: (json['favorites_count'] as num?)?.toInt() ?? 0,
       formId: form?.id ?? (json['form'] as String?),
@@ -632,6 +634,7 @@ class Post {
         'tags': tags,
         'is_featured': isFeatured,
         'priority_weight': priorityWeight,
+        'audience': audience,
         'views_count': viewsCount,
         'favorites_count': favoritesCount,
         // Опросник хранится в кэше как JSON-объект — expand-формат,
@@ -680,12 +683,20 @@ class Post {
         tags: tags,
         isFeatured: isFeatured,
         priorityWeight: priorityWeight,
+        audience: audience,
         viewsCount: viewsCount ?? this.viewsCount,
         favoritesCount: favoritesCount ?? this.favoritesCount,
         formId: formId,
         formTitle: formTitle,
         formDefinition: formDefinition,
         formSuccessText: formSuccessText,
+        formKind: formKind,
+        formPublicId: formPublicId,
+        formOncePerDevice: formOncePerDevice,
+        formAuthorName: formAuthorName,
+        formEndDate: formEndDate,
+        formStatus: formStatus,
+        formResultText: formResultText,
       );
 
   static String? _nonEmpty(Object? v) {

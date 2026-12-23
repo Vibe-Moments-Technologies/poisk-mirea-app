@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/catalogs.dart';
+import '../data/academic_group.dart';
+import '../data/content_type.dart';
+import '../data/interest_option.dart';
 import '../data/form_history.dart';
 import '../data/local_store.dart';
 import '../data/metrics.dart';
@@ -40,6 +43,30 @@ class ProfileNotifier extends Notifier<StudentProfile> {
   Future<void> save(StudentProfile p) async {
     await ref.read(localStoreProvider).saveProfile(p.copyWith(completed: true));
     state = ref.read(localStoreProvider).profile;
+  }
+
+  Future<bool> setGroup(String value) async {
+    final group = AcademicGroup.normalize(value);
+    if (group.isNotEmpty && group == state.group) return refreshGroupDetails();
+    await save(state.copyWith(group: group, clearGroup: group.isEmpty,
+      clearInstitute: true, clearDepartment: true, clearLevel: true, clearCourse: true));
+    return refreshGroupDetails();
+  }
+
+  Future<bool> refreshGroupDetails() async {
+    final group = state.group;
+    if (group == null || group.isEmpty) return false;
+    try {
+      final entry = await ref.read(postsRepoProvider).fetchAcademicGroup(group);
+      if (!ref.mounted || state.group != group || entry == null) return false;
+      if (state.institute != entry.institute || state.department != entry.department || state.level != entry.level) {
+        await save(state.copyWith(institute: entry.institute, department: entry.department,
+          level: entry.level));
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> reset() async {
@@ -346,8 +373,17 @@ final spotlightProvider =
 
 /// Теги для онбординга — только из встроенного справочника приложения.
 final interestsProvider = FutureProvider<List<String>>((ref) async {
-  return Catalogs.interests.map((i) => i.title).toList();
+  return (await ref.watch(interestOptionsProvider.future)).map((item) => item.title).toList();
 });
+
+final interestOptionsProvider = FutureProvider<List<InterestOption>>((ref) async {
+  final remote = await ref.watch(postsRepoProvider).fetchInterestOptions();
+  return remote.isNotEmpty ? remote : [
+    for (final item in Catalogs.interests) InterestOption(item.title, 'Общее')];
+});
+
+final contentTypesProvider = FutureProvider<List<ContentType>>((ref) =>
+  ref.watch(postsRepoProvider).fetchContentTypes());
 
 // ---------------- Справочники онбординга ----------------
 

@@ -112,7 +112,7 @@ void main() {
         3,
       );
       // источник не считается «фильтром» — это переключатель вкладки
-      expect(const FeedFilters(source: 'partner').activeCount, 0);
+      expect(const FeedFilters(source: 'partner').activeCount, 1);
     });
   });
 

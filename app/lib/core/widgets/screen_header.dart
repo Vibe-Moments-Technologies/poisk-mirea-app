@@ -78,7 +78,7 @@ class HeaderAction extends StatelessWidget {
           backgroundColor: active
               ? scheme.primary.withValues(alpha: 0.14)
               : scheme.surface,
-          foregroundColor: active ? scheme.primary : null,
+          foregroundColor: active ? scheme.primary : scheme.onSurface,
           side: BorderSide(
             color: active ? scheme.primary : AppColors.separator(context),
           ),

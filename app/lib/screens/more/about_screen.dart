@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import '../../data/app_http_client.dart';
+import '../../data/build_info.dart';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,11 +13,7 @@ import '../../core/widgets/glass_back_button.dart';
 import '../../core/widgets/settings_list.dart';
 import 'licenses_screen.dart';
 
-/// Версия приложения. Совпадает с pubspec.yaml; CI подставляет свою.
-const _appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.0');
-const _appBuild = String.fromEnvironment('APP_BUILD', defaultValue: '1');
-
-/// «О приложении»: о нас, поддержка, версия и лицензии, копирайт.
+/// «О проекте»: о нас, поддержка, версия и лицензии, копирайт.
 ///
 /// Экран полноценный, а не системный диалог: в `showAboutDialog` нельзя ни
 /// разместить контакты, ни показать копирайт командной разработки.
@@ -27,7 +28,7 @@ class AboutScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const ScreenTitle('О приложении'),
+        title: const ScreenTitle('О проекте'),
         centerTitle: false,
         leading: const GlassBackButton(),
       ),
@@ -48,7 +49,8 @@ class AboutScreen extends StatelessWidget {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                    color: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Icon(
@@ -62,7 +64,9 @@ class AboutScreen extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   'Библиотека возможностей университета',
-                  style: AppText.footnote.copyWith(color: AppColors.secondaryLight),
+                  style: AppText.footnote.copyWith(
+                    color: AppColors.secondaryLight,
+                  ),
                 ),
               ],
             ),
@@ -100,26 +104,101 @@ class AboutScreen extends StatelessWidget {
                 // и станет им, когда появится система контроля версий.
                 icon: Icons.refresh_rounded,
                 title: 'Версия',
-                subtitle: '$_appVersion ($_appBuild)',
-                onTap: () {},
+                subtitle:
+                    '${BuildInfo.version} · ${BuildInfo.channel} · ${BuildInfo.build}',
+                onTap: () => _checkUpdate(context),
+              ),
+              SettingsTile(
+                icon: Icons.commit_rounded,
+                title: 'Коммит',
+                subtitle: BuildInfo.commit == 'local'
+                    ? 'Локальная сборка'
+                    : BuildInfo.commit.substring(0, 7),
+                onTap: BuildInfo.commit == 'local'
+                    ? null
+                    : () => _openLink(
+                        context,
+                        'https://github.com/${BuildInfo.repo}/commit/${BuildInfo.commit}',
+                      ),
               ),
               SettingsTile(
                 icon: Icons.description_outlined,
                 title: 'Лицензии',
                 subtitle: 'Используемые компоненты',
-                onTap: () => Navigator.of(context).push(
-                  appRoute(context, const LicensesScreen()),
-                ),
+                onTap: () =>
+                    Navigator.of(context)
+                        .push(appRoute(context, const LicensesScreen())),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          Center(
-            child: _Copyright(),
-          ),
+          Center(child: _Copyright()),
         ],
       ),
     );
+  }
+
+  Future<void> _checkUpdate(BuildContext context) async {
+    if (BuildInfo.channel != 'stable') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Тестовые сборки доступны в каталоге и GitHub Releases.',
+          ),
+        ),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Проверяем обновления…')));
+    try {
+      final bytes = await AppHttpClient.instance.fetchBytes(
+        BuildInfo.stableFeed,
+      );
+      if (bytes == null) throw StateError('Feed unavailable');
+      final update = StableUpdate.parse(
+        jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>,
+        installedBuild: BuildInfo.build,
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      if (update == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Установлена актуальная версия')),
+        );
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('Доступна версия ${update.version}'),
+          content: const Text(
+            'Откройте страницу выпуска, чтобы посмотреть изменения и скачать обновление.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Позже'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialog);
+                _openLink(context, update.url.toString());
+              },
+              child: const Text('Открыть выпуск'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Не удалось проверить обновления. Попробуйте позже.'),
+        ),
+      );
+    }
   }
 
   /// Контекст передаётся явно: метод виджета не имеет поля `context`,
@@ -151,7 +230,10 @@ class _Copyright extends StatelessWidget {
     return Text(
       '© РТУ МИРЭА, $range\n© Vibe Moments Technologies, $range',
       textAlign: TextAlign.center,
-      style: AppText.caption.copyWith(color: AppColors.secondaryLight, height: 1.5),
+      style: AppText.caption.copyWith(
+        color: AppColors.secondaryLight,
+        height: 1.5,
+      ),
     );
   }
 }
@@ -162,10 +244,10 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 10),
-        child: Text(
-          text,
-          style: AppText.caption.copyWith(color: AppColors.secondaryLight),
-        ),
-      );
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      text,
+      style: AppText.caption.copyWith(color: AppColors.secondaryLight),
+    ),
+  );
 }

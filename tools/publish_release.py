@@ -16,6 +16,8 @@ CHANGELOG.md для версии не найден.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import argparse
 import os
 import subprocess
@@ -102,6 +104,9 @@ def prune_stale_assets(tag: str, assets: list[str], repo: str) -> None:
 
 def release_notes(version: str, prev_tag: str | None) -> str:
     """Список изменений: из CHANGELOG.md, иначе из коммитов."""
+    detailed = Path('changelogs') / ('v' + version.split('-')[0] + '.md')
+    if detailed.exists():
+        return detailed.read_text(encoding='utf-8').strip()
     changelog = Path("CHANGELOG.md")
     if changelog.exists():
         content = changelog.read_text(encoding="utf-8")
@@ -134,9 +139,20 @@ def main() -> None:
     p.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     args = p.parse_args()
 
-    assets = [a for a in (args.apk, args.aab, args.ipa) if a and Path(a).exists()]
+    assets = [a for a in (args.apk, args.aab, args.ipa) if a and Path(a).is_file()]
+    if not args.apk or not args.ipa or not all(Path(a).is_file() for a in (args.apk, args.ipa)):
+        sys.exit("Publication requires both APK and IPA from the same build")
     if not assets:
         sys.exit("no artifacts found to publish")
+
+    manifest = {
+        "version": args.version, "channel": args.channel, "build_id": args.build_number,
+        "commit_sha": args.commit_sha,
+        "assets": [{"name": Path(asset).name, "size": Path(asset).stat().st_size,
+          "sha256": hashlib.sha256(Path(asset).read_bytes()).hexdigest()} for asset in assets],
+    }
+    Path("release-manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    assets.append("release-manifest.json")
 
     # dev-сборки живут в одном rolling-релизе `preview`:
     # иначе каждый push в main плодил бы релизы
@@ -158,11 +174,16 @@ def main() -> None:
         + f"\n**Канал:** `{args.channel}`\n"
     )
 
-    # существует ли релиз с этим тегом
-    exists = run(
-        ["gh", "release", "view", tag, "--repo", args.repo, "--json", "tagName"],
-        check=False,
-    )
+    notes_file = Path("release_notes.md")
+    notes_file.write_text(notes, encoding="utf-8")
+
+    probe = subprocess.run(["gh", "api", f"repos/{args.repo}/releases/tags/{tag}"], text=True, capture_output=True)
+    if probe.returncode and '404' not in probe.stderr and '404' not in probe.stdout:
+        sys.exit(f"Cannot determine whether release exists: {probe.stderr}")
+    exists = probe.returncode == 0
+
+    if exists and args.channel != "dev":
+        sys.exit(f"Release {tag} already exists; stable/beta/rc are immutable")
 
     if exists:
         print(f"release {tag} exists - uploading assets (replacing)")
@@ -173,123 +194,30 @@ def main() -> None:
         prune_stale_assets(tag, assets, args.repo)
         gh(
             "release", "edit", tag,
-            "--title", title, "--notes", notes, "--repo", args.repo,
+            "--title", title, "--notes-file", str(notes_file), "--repo", args.repo,
             "--prerelease" if prerelease else "--latest",
         )
     else:
         print(f"creating release {tag}")
         flags = ["--prerelease"] if prerelease else ["--latest"]
-        if args.channel == "dev":
-            flags = ["--prerelease"]
+        flags += ["--target", args.commit_sha] if args.channel == "dev" else ["--verify-tag"]
         gh(
             "release", "create", tag,
-            "--title", title, "--notes", notes, "--repo", args.repo,
+            "--title", title, "--notes-file", str(notes_file), "--repo", args.repo,
             *flags,
             *assets,
         )
+
+    if args.channel == 'dev':
+        gh('api', '-X', 'PATCH', f'repos/{args.repo}/git/refs/tags/preview',
+           '-f', f'sha={args.commit_sha}', '-F', 'force=true')
 
     url = gh("release", "view", tag, "--repo", args.repo, "--json", "url",
              "--jq", ".url", check=False)
     print(f"\nRelease: {url or tag}")
     print(f"Assets : {', '.join(Path(a).name for a in assets)}")
 
-    if args.ipa and Path(args.ipa).exists():
-        update_gbox_source(args, tag)
 
-
-# ---------------- Источник GBox/AltStore ----------------
-
-APP_NAME = "Поиск МИРЭА"
-BUNDLE_ID = "ru.mirea.poisk"
-DEVELOPER = "Vibe Moments Technologies"
-TINT = "0A84FF"  # AppColors.accent
-DESCRIPTION = (
-    "Вакансии, стажировки, стипендии и события РТУ МИРЭА и партнёров "
-    "в одной ленте. Без регистрации: избранное и профиль хранятся "
-    "только на устройстве."
-)
-
-
-def update_gbox_source(args, tag: str) -> None:
-    """Обновить apps.json на gh-pages — источник для GBox/AltStore/SideStore.
-
-    Без этого файла магазин-клиент не видит новых сборок: он читает
-    downloadURL и version из JSON, а не страницу релиза. Раньше источник
-    указывал на старый репозиторий и старое имя IPA — после ребрендинга
-    обе ссылки отдавали 404, и установка не работала.
-
-    Пишем через Contents API (без клонирования gh-pages): один файл,
-    атомарно, с sha предыдущей версии. Сбой не валит публикацию релиза —
-    артефакты уже загружены, источник можно обновить повторным запуском.
-    """
-    import base64
-    import json
-    from datetime import datetime, timezone
-
-    repo = args.repo
-    path = "apps.json"
-    branch = "gh-pages"
-    now = datetime.now(timezone.utc)
-    ipa_name = Path(args.ipa).name
-    download = f"https://github.com/{repo}/releases/download/{tag}/{ipa_name}"
-    icon = (
-        f"https://raw.githubusercontent.com/{repo}/main/app/ios/Runner/"
-        "Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png"
-    )
-    entry = {
-        "name": APP_NAME,
-        "bundleIdentifier": BUNDLE_ID,
-        "developerName": DEVELOPER,
-        "localizedDescription": (
-            f"{DESCRIPTION}\n\nКанал: {args.channel}\n"
-            f"Сборка: {args.version}\n"
-            f"Обновлено: {now.strftime('%Y-%m-%d %H:%M')} UTC"
-        ),
-        "iconURL": icon,
-        "version": args.version,
-        "versionDate": now.isoformat(),
-        "downloadURL": download,
-        "tintColor": TINT,
-        "channel": args.channel,
-        "size": Path(args.ipa).stat().st_size,
-    }
-    source = {
-        "name": APP_NAME,
-        "identifier": "poisk-mirea",
-        "sourceURL": f"https://raw.githubusercontent.com/{repo}/{branch}/{path}",
-        "apps": [entry],
-    }
-
-    api = f"repos/{repo}/contents/{path}?ref={branch}"
-    sha = None
-    existing = run(["gh", "api", api, "--jq", ".sha"], check=False)
-    if existing and len(existing) == 40:
-        sha = existing
-
-    payload = {
-        "message": f"source: {APP_NAME} {args.version} ({args.channel})",
-        "content": base64.b64encode(
-            json.dumps(source, ensure_ascii=False, indent=2).encode("utf-8")
-        ).decode("ascii"),
-        "branch": branch,
-    }
-    if sha:
-        payload["sha"] = sha
-
-    tmp = Path(".gbox-source-payload.json")
-    tmp.write_text(json.dumps(payload), encoding="utf-8")
-    try:
-        result = subprocess.run(
-            ["gh", "api", "-X", "PUT", f"repos/{repo}/contents/{path}",
-             "--input", str(tmp)],
-            text=True, capture_output=True,
-        )
-        if result.returncode == 0:
-            print(f"GBox source: {source['sourceURL']}")
-        else:
-            print(f"::warning::источник GBox не обновлён: {result.stderr.strip()}")
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
