@@ -1,0 +1,26 @@
+{
+  "name": "Поиск МИРЭА",
+  "identifier": "poisk-mirea-android",
+  "sourceURL": "https://raw.githubusercontent.com/Vibe-Moments-Technologies/poisk-mirea-app/gh-pages/apps-android.json",
+  "apps": [
+    {
+      "name": "Поиск МИРЭА (Dev)",
+      "developerName": "Vibe Moments Technologies",
+      "localizedDescription": "События, карьерные возможности и опросы для студентов РТУ МИРЭА.",
+      "iconURL": "https://raw.githubusercontent.com/Vibe-Moments-Technologies/poisk-mirea-app/main/app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png",
+      "version": "26.0.0-dev.1",
+      "versionDate": "2026-12-23T15:23:27.148105+00:00",
+      "channel": "dev",
+      "build": 1798038833,
+      "commitSHA": "0863008b653a7f18f3d9fcd1d173a027ee6281f7",
+      "tintColor": "0A84FF",
+      "packageName": "ru.mirea.poisk",
+      "versionCode": 1798038833,
+      "downloadURL": "https://github.com/Vibe-Moments-Technologies/poisk-mirea-app/releases/download/preview/poisk-mirea-preview.apk",
+      "size": 62438172,
+      "sha256": "31d1a9bbbc34e5ac3b988aa8268216589051eb6ad1a61464eb29bd1b3e19a797"
+    }
+  ],
+  "schemaVersion": 1,
+  "platform": "android"
+}

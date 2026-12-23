@@ -4,17 +4,20 @@
   "sourceURL": "https://raw.githubusercontent.com/Vibe-Moments-Technologies/poisk-mirea-app/gh-pages/apps.json",
   "apps": [
     {
-      "name": "Поиск МИРЭА",
-      "bundleIdentifier": "ru.mirea.poisk",
+      "name": "Поиск МИРЭА (Dev)",
       "developerName": "Vibe Moments Technologies",
-      "localizedDescription": "Вакансии, стажировки, стипендии и события РТУ МИРЭА и партнёров в одной ленте. Без регистрации: избранное и профиль хранятся только на устройстве.\n\nКанал: dev\nСборка: 0.1.0-dev.96\nОбновлено: 2026-12-07 11:44 UTC",
+      "localizedDescription": "События, карьерные возможности и опросы для студентов РТУ МИРЭА.",
       "iconURL": "https://raw.githubusercontent.com/Vibe-Moments-Technologies/poisk-mirea-app/main/app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png",
-      "version": "0.1.0-dev.96",
-      "versionDate": "2026-12-07T11:44:51.321191+00:00",
-      "downloadURL": "https://github.com/Vibe-Moments-Technologies/poisk-mirea-app/releases/download/preview/poisk-mirea-preview.ipa",
-      "tintColor": "0A84FF",
+      "version": "26.0.0-dev.1",
+      "versionDate": "2026-12-23T15:23:27.148105+00:00",
       "channel": "dev",
-      "size": 13054838
+      "build": 1798038833,
+      "commitSHA": "0863008b653a7f18f3d9fcd1d173a027ee6281f7",
+      "tintColor": "0A84FF",
+      "bundleIdentifier": "ru.mirea.poisk",
+      "downloadURL": "https://github.com/Vibe-Moments-Technologies/poisk-mirea-app/releases/download/preview/poisk-mirea-preview.ipa",
+      "size": 13171989,
+      "sha256": "d30bff323e6824f0c7085936be6baf84c1d33c3977d61df115e5d6e0ed013b8d"
     }
   ]
 }
