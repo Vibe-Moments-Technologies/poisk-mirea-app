@@ -42,3 +42,7 @@ pb_hooks/read-logs.sh
 
 # Дизайн-скилл: временные артефакты (direction.json)
 .taste-skill/
+
+# CI-generated build identity
+app/build_identity.json
+__pycache__/

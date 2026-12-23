@@ -1,35 +1,16 @@
 #!/usr/bin/env python3
-"""
-tools/versioning.py — единый источник версии для всех сборок.
+"""Build identity for Flutter, following krasava-app (439f2f4).
 
-Схема взята из krasava-app и адаптирована под Flutter (один проект, не KMP).
-
-Каналы:
-  stable    тег v26.10 / v26.10.1          → версия 26.10 / 26.10.1
-  beta|rc   тег v26.10-beta.1 / -rc.1      → 26.10-beta.1 (prerelease)
-  dev       push в main                    → {RELEASE_VERSION}-dev.N (rolling preview)
-  contrib   ручная сборка ветки            → {RELEASE_VERSION}-contrib.N
-
-Числовой BUILD_NUMBER (versionCode / CFBundleVersion) = epoch-секунды,
-вычисляется ОДИН раз в resolve-джобе. Остальные джобы обязаны брать готовое
-число через --build-id: иначе APK и IPA получат разные номера, и свежая
-сборка не встанет поверх старой на устройстве тестировщика.
-
-Почему epoch, а не github.run_id: run_id (~34e9) не влезает в Int32, а это
-жёсткий потолок Android versionCode (2147483647). Epoch-секунды влезают
-с запасом до 2038 года.
-
-Версия в репозитории живёт только в app/pubspec.yaml (version:). Полные
-версии с суффиксами CI подставляет сам и не коммитит.
-
-Команды:
-  resolve   вычислить версию и записать в $GITHUB_OUTPUT
-  prepare   resolve + правка pubspec.yaml (и Info.plist для iOS)
-  show      показать версию (для локальной сборки)
+The repository stores the CalVer YY.release.patch line in app/pubspec.yaml.
+resolve computes one version, epoch build number and full commit for the run.
+prepare requires that build number and patches pubspec, numeric iOS version
+and app/build_identity.json. Build jobs use the exact resolved version/SHA.
+Channels: stable/beta/rc from v* tags; dev from main; contrib from manual tests.
 """
 
 from __future__ import annotations
 
+import json
 import argparse
 import os
 import re
@@ -51,7 +32,7 @@ PUBSPEC = "app/pubspec.yaml"
 PLIST = "app/ios/Runner/Info.plist"
 
 # v26.10 | v26.10.1 | v26.10-beta.1 | v26.10-rc.2
-TAG_RE = re.compile(r"^v(\d+\.\d+(?:\.\d+)?)(?:-(beta|rc)\.(\d+))?$")
+TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)(?:-(beta|rc)\.(\d+))?$")
 
 # Android versionCode — Int32, жёсткий потолок
 MAX_BUILD_ID = 2_147_483_647
@@ -88,6 +69,8 @@ def compute_build_id(build_time: str | None) -> int:
         bid = int(datetime.now(timezone.utc).timestamp())
     if bid > MAX_BUILD_ID:
         sys.exit(f"build id {bid} is over Int32 max ({MAX_BUILD_ID}) - change the scheme")
+    if bid <= 0:
+        sys.exit("build id must be positive")
     return bid
 
 
@@ -105,13 +88,15 @@ def next_dev_number(prev_version: str | None, release_version: str) -> int:
 
 def resolve(channel: str, tag: str | None, run_number: str | None,
             build_id: int, prev_version: str | None) -> dict:
+    if not 0 < build_id <= MAX_BUILD_ID:
+        sys.exit("build id must fit positive Android Int32")
     version = ""
     if tag:
         m = TAG_RE.match(tag.strip())
         if not m:
             sys.exit(
-                f"bad tag '{tag}'. Expected v26.10, v26.10.1, "
-                f"v26.10-beta.1 or v26.10-rc.1"
+                f"bad tag '{tag}'. Expected v26.0.0, v26.0.1, "
+                f"v26.0.0-beta.1 or v26.0.0-rc.1"
             )
         version = m.group(1)
         channel = m.group(2) or "stable"
@@ -120,6 +105,8 @@ def resolve(channel: str, tag: str | None, run_number: str | None,
     elif channel == "dev":
         version = f"{read_release_version()}-dev.{next_dev_number(prev_version, read_release_version())}"
     elif channel == "contrib":
+        if not run_number or not run_number.isdigit() or int(run_number) <= 0:
+            sys.exit("contrib requires a positive run number")
         version = f"{read_release_version()}-contrib.{run_number or '0'}"
     else:
         sys.exit("channel stable/beta/rc requires --tag; dev/contrib require --channel")
@@ -129,7 +116,7 @@ def resolve(channel: str, tag: str | None, run_number: str | None,
         "channel": channel,
         "prerelease": "true" if channel != "stable" else "false",
         "build_id": str(build_id),
-        "commit_sha": short_sha(),
+        "commit_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "prev_version": prev_version or "",
     }
 
@@ -218,18 +205,37 @@ def main() -> None:
     p.add_argument("--build-id", type=int, default=None)
     p.add_argument("--build-time", default=None)
     p.add_argument("--prev-version", default=None)
+    p.add_argument("--version", default=None, help="Exact version from resolve job")
+    p.add_argument("--commit-sha", default=None)
+    p.add_argument("--metadata-out", default=None)
     args = p.parse_args()
 
     if args.command == "show":
         print(read_release_version())
         return
 
+    if args.command == "prepare" and args.build_id is None:
+        p.error("prepare requires --build-id from resolve")
     build_id = args.build_id if args.build_id is not None else compute_build_id(args.build_time)
-    info = resolve(args.channel, args.tag, args.run_number, build_id, args.prev_version)
+    if args.version:
+        match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:-(dev|contrib|beta|rc)\.([1-9]\d*))?", args.version)
+        if not match or (match.group(2) or 'stable') != args.channel:
+            p.error("version does not match channel")
+        if not 0 < build_id <= MAX_BUILD_ID:
+            p.error("invalid build id")
+        info = dict(version=args.version, channel=args.channel, build_id=str(build_id),
+                    commit_sha=args.commit_sha or short_sha(), prerelease=str(args.channel != 'stable').lower())
+    else:
+        info = resolve(args.channel, args.tag, args.run_number, build_id, args.prev_version)
 
     if args.command == "prepare":
         patch_pubspec(info)
         patch_plist(info)
+        identity = {"APP_VERSION": info["version"], "APP_BUILD": info["build_id"],
+                    "APP_CHANNEL": info["channel"], "APP_COMMIT": info["commit_sha"]}
+        Path("app/build_identity.json").write_text(json.dumps(identity), encoding="utf-8")
+    if args.metadata_out:
+        Path(args.metadata_out).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     emit(info)
 
 

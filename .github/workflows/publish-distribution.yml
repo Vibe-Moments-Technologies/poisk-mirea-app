@@ -1,0 +1,111 @@
+name: Publish distribution and Pages
+on:
+  workflow_call:
+    inputs:
+      channel:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      build_id:
+        type: string
+        required: true
+      commit_sha:
+        type: string
+        required: true
+      android_artifact:
+        type: string
+        required: true
+      ios_artifact:
+        type: string
+        required: true
+      update_feed:
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+# Serialize read/modify/write across all release channels to preserve catalog entries.
+concurrency:
+  group: distribution-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.android_artifact }}
+          path: download_android
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.ios_artifact }}
+          path: download_ios
+      - name: Publish immutable release or rolling preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          BUILD: ${{ inputs.build_id }}
+          SHA: ${{ inputs.commit_sha }}
+        shell: bash
+        run: |
+          APK=$(find download_android -name '*.apk' -print -quit)
+          AAB=$(find download_android -name '*.aab' -print -quit)
+          IPA=$(find download_ios -name '*.ipa' -print -quit)
+          ARGS=()
+          if [ -n "$AAB" ]; then ARGS+=(--aab "$AAB"); fi
+          python tools/publish_release.py --channel "$CHANNEL" --version "$VERSION" \
+            --build-number "$BUILD" --commit-sha "$SHA" --apk "$APK" --ipa "$IPA" "${ARGS[@]}"
+      - name: Read current gh-pages without removing existing files
+        if: inputs.update_feed
+        run: |
+          git fetch origin gh-pages
+          git worktree add pages origin/gh-pages
+      - name: Generate channel feeds and catalogs
+        if: inputs.update_feed
+        env:
+          REPO: ${{ github.repository }}
+        run: python tools/update_version_feed.py --manifest release-manifest.json --repo "$REPO" --out-dir pages
+      - name: Commit only CI-managed manifests
+        if: inputs.update_feed
+        working-directory: pages
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add apps.json apps-beta.json apps-android.json .nojekyll
+          for file in version.json beta.json; do
+            if [ -f "$file" ]; then git add "$file"; fi
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m "catalogs: $VERSION [CI controlled]"
+            git push origin HEAD:gh-pages
+          fi
+      - uses: actions/configure-pages@v5
+        if: inputs.update_feed
+      - name: Prepare Pages artifact
+        if: inputs.update_feed
+        run: |
+          mkdir pages_site
+          rsync -a --exclude=.git pages/ pages_site/
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.update_feed
+        with:
+          path: pages_site
+      - uses: actions/deploy-pages@v4
+        if: inputs.update_feed
+        id: deployment

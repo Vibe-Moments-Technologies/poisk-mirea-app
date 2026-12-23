@@ -53,7 +53,13 @@ jobs:
         id: ver
         env:
           RUN_NUMBER: ${{ github.run_number }}
-        run: python tools/versioning.py resolve --channel contrib --run-number "$RUN_NUMBER"
+        run: python tools/versioning.py resolve --channel contrib --run-number "$RUN_NUMBER" --metadata-out build-identity.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-identity
+          path: build-identity.json
+          if-no-files-found: error
 
   build_apk:
     name: 🤖 Test Build Android APK
@@ -67,10 +73,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch != '' && inputs.branch || github.ref }}
+          ref: ${{ needs.resolve.outputs.commit_sha }}
 
       - name: 🔖 Patch version (contrib)
-        run: python tools/versioning.py prepare --channel contrib --run-number "${{ github.run_number }}" --build-id "${{ needs.resolve.outputs.build_id }}"
+        run: python tools/versioning.py prepare --channel contrib --version "${{ needs.resolve.outputs.version }}" --build-id "${{ needs.resolve.outputs.build_id }}" --commit-sha "${{ needs.resolve.outputs.commit_sha }}"
 
       - name: 🏷️ Artifact slug
         id: slug
@@ -80,7 +86,7 @@ jobs:
           SLUG=$(python3 -c "import re,sys; print(re.sub(r'[^a-zA-Z0-9._-]','-',sys.argv[1])[:32].strip('-'))" "$BRANCH")
           echo "artifact_slug=${SLUG}-${{ needs.resolve.outputs.commit_sha }}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -106,6 +112,7 @@ jobs:
         working-directory: app
         run: |
           flutter build apk --release \
+            --dart-define-from-file=build_identity.json \
             --split-debug-info=build/symbols/apk \
             --dart-define=POCKETBASE_URL=https://vmt-mireacareer.l1ratch.ru \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \
@@ -148,10 +155,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch != '' && inputs.branch || github.ref }}
+          ref: ${{ needs.resolve.outputs.commit_sha }}
 
       - name: 🔖 Patch version (contrib)
-        run: python tools/versioning.py prepare --channel contrib --run-number "${{ github.run_number }}" --build-id "${{ needs.resolve.outputs.build_id }}"
+        run: python tools/versioning.py prepare --channel contrib --version "${{ needs.resolve.outputs.version }}" --build-id "${{ needs.resolve.outputs.build_id }}" --commit-sha "${{ needs.resolve.outputs.commit_sha }}"
 
       - name: 🏷️ Artifact slug
         id: slug
@@ -179,6 +186,7 @@ jobs:
         working-directory: app
         run: |
           flutter build ios --release --no-codesign \
+            --dart-define-from-file=build_identity.json \
             --split-debug-info=build/symbols/ios \
             --dart-define=POCKETBASE_URL=https://vmt-mireacareer.l1ratch.ru \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \

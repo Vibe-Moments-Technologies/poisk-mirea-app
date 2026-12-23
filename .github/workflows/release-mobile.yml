@@ -27,9 +27,16 @@ on:
         required: false
         type: boolean
         default: true
+      update_feed:
+        description: 'Обновить фиды Pages? Выключите до одобрения магазином.'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   # ---------------------------------------------------------------- версия
@@ -45,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          ref: ${{ github.event_name == 'push' && github.ref || format('refs/tags/{0}', inputs.tag) }}
 
       - name: 🐍 Set up Python
         uses: actions/setup-python@v5
@@ -56,7 +63,13 @@ jobs:
         id: ver
         env:
           TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
-        run: python tools/versioning.py resolve --tag "$TAG"
+        run: python tools/versioning.py resolve --tag "$TAG" --metadata-out build-identity.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-identity
+          path: build-identity.json
+          if-no-files-found: error
 
   # --------------------------------------------------------------- android
   build_apk:
@@ -70,14 +83,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          ref: ${{ needs.resolve.outputs.commit_sha }}
 
       - name: 🔖 Patch version files
         env:
           TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
-        run: python tools/versioning.py prepare --tag "$TAG" --build-id "${{ needs.resolve.outputs.build_id }}"
+        run: python tools/versioning.py prepare --channel "${{ needs.resolve.outputs.channel }}" --version "${{ needs.resolve.outputs.version }}" --build-id "${{ needs.resolve.outputs.build_id }}" --commit-sha "${{ needs.resolve.outputs.commit_sha }}"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -129,6 +142,7 @@ jobs:
         working-directory: app
         run: |
           flutter build apk --release \
+            --dart-define-from-file=build_identity.json \
             --split-debug-info=build/symbols/apk \
             --dart-define=POCKETBASE_URL=https://vmt-mireacareer.l1ratch.ru \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \
@@ -140,6 +154,7 @@ jobs:
         working-directory: app
         run: |
           flutter build appbundle --release \
+            --dart-define-from-file=build_identity.json \
             --split-debug-info=build/symbols/aab \
             --dart-define=POCKETBASE_URL=https://vmt-mireacareer.l1ratch.ru \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \
@@ -191,12 +206,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          ref: ${{ needs.resolve.outputs.commit_sha }}
 
       - name: 🔖 Patch version files
         env:
           TAG: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
-        run: python tools/versioning.py prepare --tag "$TAG" --build-id "${{ needs.resolve.outputs.build_id }}"
+        run: python tools/versioning.py prepare --channel "${{ needs.resolve.outputs.channel }}" --version "${{ needs.resolve.outputs.version }}" --build-id "${{ needs.resolve.outputs.build_id }}" --commit-sha "${{ needs.resolve.outputs.commit_sha }}"
 
       - uses: subosito/flutter-action@v2
         with:
@@ -216,6 +231,7 @@ jobs:
         working-directory: app
         run: |
           flutter build ios --release --no-codesign \
+            --dart-define-from-file=build_identity.json \
             --split-debug-info=build/symbols/ios \
             --dart-define=POCKETBASE_URL=https://vmt-mireacareer.l1ratch.ru \
             --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }} \
@@ -251,65 +267,19 @@ jobs:
           path: app/build/ios/iphoneos/*.ipa
           if-no-files-found: error
 
-  # --------------------------------------------------------------- релиз
   publish_release:
-    name: 🚀 Publish GitHub Release
-    runs-on: ubuntu-latest
     needs: [resolve, build_apk, build_ipa]
-    # при пуше тега публикуем всегда; при ручном запуске — по флагу publish
-    if: >
-      always() &&
-      (needs.build_apk.result == 'success' || needs.build_ipa.result == 'success') &&
-      (github.event_name == 'push' || inputs.publish == 'true' || inputs.publish == true)
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
-          fetch-depth: 0
-
-      - name: 📥 Download Android
-        uses: actions/download-artifact@v4
-        with:
-          name: android
-          path: download_android
-        continue-on-error: true
-
-      - name: 📥 Download iOS
-        uses: actions/download-artifact@v4
-        with:
-          name: ios
-          path: download_ios
-        continue-on-error: true
-
-      - name: 🐍 Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: 🚀 Publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CHANNEL: ${{ needs.resolve.outputs.channel }}
-          VERSION: ${{ needs.resolve.outputs.version }}
-          BUILD: ${{ needs.resolve.outputs.build_id }}
-          SHA: ${{ needs.resolve.outputs.commit_sha }}
-        run: |
-          APK=$(find download_android -name '*.apk' 2>/dev/null | head -n 1)
-          AAB=$(find download_android -name '*.aab' 2>/dev/null | head -n 1)
-          IPA=$(find download_ios    -name '*.ipa' 2>/dev/null | head -n 1)
-
-          ARGS=""
-          [ -n "$APK" ] && ARGS="$ARGS --apk $APK"
-          [ -n "$AAB" ] && ARGS="$ARGS --aab $AAB"
-          [ -n "$IPA" ] && ARGS="$ARGS --ipa $IPA"
-
-          # предыдущий тег — для генерации списка изменений
-          PREV=$(git tag --sort=-v:refname | grep -v "^v${VERSION}$" | head -n 1 || true)
-
-          python tools/publish_release.py \
-            --channel "$CHANNEL" \
-            --version "$VERSION" \
-            --build-number "$BUILD" \
-            --commit-sha "$SHA" \
-            --prev-tag "${PREV:-}" \
-            $ARGS
+    if: github.event_name == 'push' || inputs.publish
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/publish-distribution.yml
+    with:
+      channel: ${{ needs.resolve.outputs.channel }}
+      version: ${{ needs.resolve.outputs.version }}
+      build_id: ${{ needs.resolve.outputs.build_id }}
+      commit_sha: ${{ needs.resolve.outputs.commit_sha }}
+      android_artifact: android
+      ios_artifact: ios
+      update_feed: ${{ github.event_name == 'push' || inputs.update_feed }}

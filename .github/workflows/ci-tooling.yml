@@ -1,0 +1,32 @@
+name: CI contracts
+on:
+  push:
+    paths:
+      - tools/**
+      - .github/workflows/**
+      - app/pubspec.yaml
+  pull_request:
+    paths:
+      - tools/**
+      - .github/workflows/**
+      - app/pubspec.yaml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: Validate GitHub Actions syntax and expressions
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          actionlint -shellcheck=
+      - name: Version and feed contracts
+        run: python -m unittest discover -s tools/tests -v
