@@ -143,7 +143,7 @@ jobs:
     # без раннера («job was not acquired by Runner of type hosted»).
     # Пул macos-26 свободен (живая проверка: раннер выдан за 2 секунды)
     # и даёт свежий Xcode; Flutter-проект собирается на нём без правок.
-    runs-on: macos-26
+    runs-on: macos-15-intel
     needs: resolve
     env:
       SENTRY_ENV: preview
