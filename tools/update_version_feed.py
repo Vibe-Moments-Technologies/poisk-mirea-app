@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-CHANNEL_ORDER = ['stable', 'rc', 'beta', 'dev']
+CHANNEL_ORDER = ['stable', 'rc', 'beta', 'dev', 'preview']
 APP_NAME = 'Поиск МИРЭА'
 PACKAGE = 'ru.mirea.poisk'
 
@@ -19,7 +19,9 @@ def merge_channel(previous, entry):
     apps = {}
     for app in previous:
         channel = app.get('channel')
-        if channel == 'preview':
+        if channel == 'dev' and entry['channel'] == 'preview':
+            channel = 'preview'
+        elif channel == 'preview':
             channel = 'dev'
         if channel in CHANNEL_ORDER:
             apps[channel] = {**app, 'channel': channel}
@@ -54,7 +56,8 @@ def generate(manifest, repo, out_dir):
                ('apps-android.json', '.apk', dict(packageName=PACKAGE, versionCode=build))]
     for filename, ext, identity in sources:
         previous = read_json(out_dir / filename, {'apps': []})
-        entry = dict(common, **identity, downloadURL=urls[ext], size=assets[ext]['size'], sha256=assets[ext]['sha256'])
+        entry = dict(common, **identity, channel='preview' if ext == '.apk' and channel == 'dev' else channel,
+                     downloadURL=urls[ext], size=assets[ext]['size'], sha256=assets[ext]['sha256'])
         source = dict(name=APP_NAME, identifier='poisk-mirea' + ('-android' if ext == '.apk' else ''),
                       sourceURL=f'https://raw.githubusercontent.com/{repo}/gh-pages/{filename}',
                       apps=merge_channel(previous['apps'], entry))

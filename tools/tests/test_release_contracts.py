@@ -67,11 +67,12 @@ class FeedTests(unittest.TestCase):
             self.assertEqual(beta,(root/'beta.json').read_bytes())
             self.assertEqual('keep me',(root/'privacy.html').read_text())
             self.assertEqual((root/'apps.json').read_bytes(),(root/'apps-beta.json').read_bytes())
-            for filename in ['apps.json','apps-android.json']:
-                entries=json.loads((root/filename).read_text(encoding='utf-8'))['apps']
-                self.assertEqual([e['channel'] for e in entries],['stable','beta','dev'])
-                self.assertIn('/download/preview/',entries[-1]['downloadURL'])
-                self.assertEqual(entries[-1]['build'],102)
+            ios=json.loads((root/'apps.json').read_text(encoding='utf-8'))['apps']
+            android=json.loads((root/'apps-android.json').read_text(encoding='utf-8'))['apps']
+            self.assertEqual([e['channel'] for e in ios],['stable','beta','dev'])
+            self.assertEqual([e['channel'] for e in android],['stable','beta','preview'])
+            self.assertIn('/download/preview/',android[-1]['downloadURL'])
+            self.assertEqual(android[-1]['build'],102)
 
     def test_no_partial_or_contributor_publication_or_rollback(self):
         with tempfile.TemporaryDirectory() as temp:
