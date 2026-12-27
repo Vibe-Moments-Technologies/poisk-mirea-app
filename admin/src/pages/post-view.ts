@@ -105,16 +105,16 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
         <div class="statrow">
           <div class="stat">${icon('eye', 20)}<div><div class="stat-num">${p.views_count}</div><div class="stat-label">просмотров</div></div></div>
           <div class="stat">${icon('star', 20)}<div><div class="stat-num">${p.favorites_count}</div><div class="stat-label">в избранном</div></div></div>
-          ${p.form ? `<div class="stat">${icon('clipboard', 20)}<div><div class="stat-num">${responses}</div><div class="stat-label">анкет заполнено</div></div></div>` : ''}
+          ${p.form ? `<div class="stat">${icon('clipboard', 20)}<div><div class="stat-num">${responses}</div><div class="stat-label">${section==='application'?'заявок':section==='registration'?'регистраций':'ответов'}</div></div></div>` : ''}
         </div>
-        ${p.form ? `<a class="btn auto" href="#/form?id=${esc(p.form)}&section=${section}s&sub=answers">${icon('chart', 16)} Статистика и ответы анкеты</a>` : ''}
+        ${p.form ? `<a class="btn auto" href="#/form?id=${esc(p.form)}&section=${section}s&sub=answers">${icon('chart', 16)} ${section==='application'?'Рассмотреть заявки':section==='registration'?'Открыть список участников':'Посмотреть ответы'}</a>` : ''}
         <dl class="pv-dl">
           <dt>Автор</dt><dd>${esc(author)}${org ? ` (${esc(ORG_TYPES[org.type] ?? org.type)})` : ''}</dd>
           <dt>Тип</dt><dd>${esc(typeTitles[p.type] ?? p.type)} · ${esc(FORMATS[p.format] ?? p.format ?? '—')}</dd>
           <dt>Даты</dt><dd>${p.start_date ? `${fmtDayHuman(p.start_date)} — ${fmtDayHuman(p.end_date) || 'бессрочно'}` : '—'}</dd>
           <dt>Публикация</dt><dd>${p.published_at ? fmtDayHuman(p.published_at) : 'не публиковался'}</dd>
           ${externalUrl ? `<dt>Ссылка</dt><dd><a href="${esc(externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(externalUrl)}</a></dd>` : ''}
-          ${p.form ? '<dt>Отклик</dt><dd>анкета в приложении</dd>' : ''}
+          ${p.form ? '<dt>Отклик</dt><dd>'+cta+'</dd>' : ''}
           <dt>Кампусы</dt><dd>${esc(label(p.campuses, CAMPUSES))}</dd>
           <dt>Институты</dt><dd>${esc(label(p.institutes, INSTITUTES))}</dd>
           <dt>Направления</dt><dd>${esc(label(p.directions, DIRECTIONS))}</dd>

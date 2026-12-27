@@ -72,7 +72,7 @@ export async function renderBanners(el: HTMLElement) {
           <span class="hint" id="b-sub-cnt"></span></label>
       </div>
       <label>Ссылка при нажатии<input id="b-link" value="${esc(cur?.link_form ? '#F:' + cur.link_form : cur?.link_post ? '#' + cur.link_post : cur?.link_url ?? '')}" placeholder="#A7K2Q9, #F:9AQ5UY или https://…" />
-        <span class="hint"><code>#ID</code> — откроет карточку поста, <code>#F:ID</code> — сразу анкету или опрос (#ID анкеты видно в разделе «Заявки и опросы»); обычная ссылка откроется в браузере.</span></label>
+        <span class="hint"><code>#ID</code> — откроет карточку поста, <code>#F:ID</code> — опрос из раздела «Опросы»; обычная ссылка откроется в браузере.</span></label>
       <label class="row-inline"><input id="b-active" type="checkbox" ${cur ? (cur.is_active ? 'checked' : '') : 'checked'} /> Показывать в приложении</label>
       <label>Картинка — можно перетащить файл сюда<input id="b-image" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" /></label>
       <div class="row">
@@ -278,7 +278,7 @@ export async function renderBanners(el: HTMLElement) {
               return;
             }
             if (!found.items.length) {
-              err.textContent = `Анкеты с номером #F:${link_form} не существует — проверьте ID в разделе «Анкеты».`;
+              err.textContent = `Опроса с номером #F:${link_form} не существует — проверьте ID в разделе «Опросы».`;
               return;
             }
           }
@@ -290,7 +290,7 @@ export async function renderBanners(el: HTMLElement) {
               // вдруг это ID анкеты без префикса? Подскажем формат.
               const maybeForm = await pbList<Form>('surveys', { filter: `form_id="${link_post}"`, fields: 'id,title', perPage: '1' });
               err.textContent = maybeForm.items.length
-                ? `#${link_post} — это анкета. Для ссылки на неё пишите #F:${link_post}.`
+                ? `#${link_post} — это опрос. Для ссылки на него пишите #F:${link_post}.`
                 : `Поста с номером #${link_post} не существует — проверьте #ID в разделе «Посты».`;
               return;
             }
@@ -298,7 +298,7 @@ export async function renderBanners(el: HTMLElement) {
         } else if (raw) {
           link_url = raw;
           if (!/^https?:\/\//i.test(link_url)) {
-            err.textContent = 'Внешняя ссылка должна начинаться с https:// (или укажите #ID поста / #F:ID анкеты).';
+            err.textContent = 'Внешняя ссылка должна начинаться с https:// (или укажите #ID поста / #F:ID опроса).';
             return;
           }
         }

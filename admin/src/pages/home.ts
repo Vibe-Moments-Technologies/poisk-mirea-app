@@ -42,7 +42,7 @@ export async function renderHome(el: HTMLElement, me: ReturnType<typeof currentA
   const canManageHome = !!me && ['super', 'super_admin', 'administrator'].includes(me.role);
   const setupLink = canManageHome ? `<a class="dashboard-customize" href="#/home-editor">${icon('pencil', 15)} Настроить обзор</a>` : '';
   const quickActions = [
-    { title: 'Создать публикацию', text: 'Мероприятие, вакансию или опрос', href: '#/post-new', icon: 'plus', primary: true },
+    { title: 'Создать публикацию', text: 'Мероприятие, вакансию или стажировку', href: '#/post-new', icon: 'plus', primary: true },
     ...(isStaff ? [{ title: 'Очередь модерации', text: `${queue} ${queue === 1 ? 'карточка ожидает' : 'карточек ожидают'} проверки`, href: '#/moderation', icon: 'eye', primary: false }] : []),
     { title: 'Заявки', text: 'Рассмотрение и решения', href: '#/applications', icon: 'inbox', primary: false },
     { title: 'Регистрации', text: 'Билеты и посещаемость', href: '#/registrations', icon: 'clipboard', primary: false },

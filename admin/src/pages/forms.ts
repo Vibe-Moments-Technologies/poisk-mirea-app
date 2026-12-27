@@ -224,7 +224,7 @@ export async function renderForms(el: HTMLElement, key: Domain = 'application') 
       const records=rows.filter(r=>r.form===f.id);
       if(surveys) return records.length+' '+plural(records.length,'ответ','ответа','ответов');
       if(key==='application') return records.filter(r=>r.state==='pending').length+' на рассмотрении · '+records.length+' всего';
-      return records.filter(r=>r.state!=='cancelled').length+' участников · '+records.filter(r=>r.state==='attended').length+' посетили';
+      return 'Участники · '+records.filter(r=>r.state!=='cancelled').length+' / На входе · '+records.filter(r=>r.state==='attended').length;
     };
     el.innerHTML=`<div class="row-between"><h2>${view.title}</h2>
       ${staff?`<button class="btn btn-primary auto" id="f-new">${icon('plus',16)} ${view.create}</button>`:''}</div>
@@ -232,12 +232,13 @@ export async function renderForms(el: HTMLElement, key: Domain = 'application') 
       ${!forms.length ? emptyState('Пока пусто',staff?'Создайте первую форму.':'Формы создаёт модератор.') :
       `<div class="form-grid">${forms.map(f=>{
         const url='#/form?id='+f.id+'&section='+key+'s';
+        const count=fromDefinition(f.definition).length;
         const active=f.is_active&&formState(f)==='active';
         return `<article class="card flow-card">
           <div class="row-between"><span class="badge">${active?'Открыто':!f.is_active?'Черновик':'Завершено'}</span>
           ${staff?`<button class="iconbtn" data-menu="${f.id}" aria-label="Действия с формой">${icon('dots')}</button>`:''}</div>
           <a class="lnk" href="${url}"><b>${esc(f.title)}</b></a>
-          <div class="muted">${f.form_id?'#'+esc(f.form_id)+' · ':''}${f.kind==='anon_survey'?'Анонимно · ':''}${fromDefinition(f.definition).length} шагов${key==='registration'?' · '+(f.capacity?f.capacity+' мест на событие':'Без лимита'):''}</div>
+          <div class="muted">${f.form_id?'#'+esc(f.form_id)+' · ':''}${f.kind==='anon_survey'?'Анонимно · ':''}${count} ${plural(count,'шаг','шага','шагов')}${key==='registration'?' · '+(f.capacity?f.capacity+' '+plural(f.capacity,'место','места','мест')+' на событие':'Без лимита'):''}</div>
           <div>${metrics(f)}</div>
           <a class="btn" href="${url}&sub=${surveys?'analytics':'answers'}">${view.action} →</a>
         </article>`;
@@ -250,7 +251,7 @@ export async function renderForms(el: HTMLElement, key: Domain = 'application') 
         const f = forms.find((x) => x.id === b.dataset.menu)!;
         openMenu(b, [
           { label: 'Редактировать', icon: 'pencil', action: () => editForm(el, f, () => renderForms(el, key)) },
-          { label: 'Ответы', icon: 'inbox', action: () => { location.hash = `#/form-responses?id=${f.id}`; } },
+          { label: view.action, icon: 'inbox', action: () => { location.hash = '#/form?id='+f.id+'&section='+key+'s&sub=answers'; } },
           f.status === 'closed'
             ? { label: surveys ? 'Возобновить опрос' : 'Возобновить приём', icon: 'send', action: async () => {
                 try {
@@ -278,7 +279,7 @@ export async function renderForms(el: HTMLElement, key: Domain = 'application') 
               } },
           { label: 'Удалить', icon: 'trash', danger: true, action: async () => {
             const ok = await confirmDialog({
-              title: 'Удалить анкету?',
+              title: 'Удалить форму?',
               message: `«${f.title}» будет удалена. Удаление доступно только для форм без ответов и связанных публикаций.`,
               confirmText: 'Удалить',
               danger: true,
@@ -286,7 +287,7 @@ export async function renderForms(el: HTMLElement, key: Domain = 'application') 
             if (!ok) return;
             try {
               await pbDelete(view.source, f.id);
-              toast('Анкета удалена');
+              toast('Форма удалена');
               await renderForms(el, key);
             } catch (er) {
               toast((er as Error).message, 'error');
@@ -368,7 +369,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
         <button class="btn btn-primary auto" id="f-save">${icon('check', 16)} ${compact ? 'Готово' : 'Сохранить'}</button>
       </div></div>
     <form id="ff" class="form">
-      ${compact ? '' : `<label>Заголовок анкеты*<input id="f-title" value="${esc(form?.title ?? '')}" /></label>
+      ${compact ? '' : `<label>Название*<input id="f-title" value="${esc(form?.title ?? '')}" /></label>
       <label>Тип формы<select id="f-kind">${Object.entries(FORM_KINDS).filter(([k]) => k===purpose||(!form && key==='survey' && domain({kind:k})==='survey')).map(([k, v]) => `<option value="${k}" ${purpose === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
         <span class="hint" id="f-kind-hint">${esc(FORM_KINDS[purpose]?.sub ?? '')}</span></label>
       <label>Текст после отправки<input id="f-success" value="${esc(form?.success_text ?? '')}" placeholder="Мы свяжемся с вами…" /></label>
@@ -925,8 +926,6 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
 
 // ---- Страница анкеты: инфо и статистика / аналитика / все ответы ----
 
-const FORM_TOUR_KEY = 'tour_form_v1';
-
 export async function renderFormPage(el: HTMLElement, formId: string, sub = 'info') {
   el.innerHTML = `<div class="row-between"><h2>Анкета</h2></div>${skeletonTable(3)}`;
 
@@ -1102,8 +1101,8 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
       <div class="kpis">
         <div class="kpi"><div class="kpi-n">${responses.length}</div><div class="kpi-l">${plural(responses.length, 'ответ', 'ответа', 'ответов')}</div></div>
         <div class="kpi"><div class="kpi-n">${steps.length}</div><div class="kpi-l">${plural(steps.length, 'вопрос', 'вопроса', 'вопросов')}</div></div>
-        ${key==='registration'?`<div class="kpi"><div class="kpi-n">${responses.filter(r=>r.state==='attended').length}</div><div class="kpi-l">посетили</div></div>`:''}
-        <div class="kpi"><div class="kpi-n">${linkedPosts.length}</div><div class="kpi-l">привязанных ${plural(linkedPosts.length, 'поста', 'постов', 'постов')}</div></div>
+        ${key==='registration'?`<div class="kpi"><div class="kpi-n">${responses.filter(r=>r.state==='attended').length}</div><div class="kpi-l">на входе</div></div>`:''}
+        <div class="kpi"><div class="kpi-n">${linkedPosts.length}</div><div class="kpi-l">${plural(linkedPosts.length, 'публикация', 'публикации', 'публикаций')}</div></div>
       </div>
       <dl class="pv-dl">
         <dt>Тип</dt><dd>${esc(FORM_KINDS[form.kind ?? 'application']?.label ?? 'Анкета-заявка')}</dd>
@@ -1188,26 +1187,6 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
         finally{button.disabled=false;}
       };
     }
-  }
-
-  // Онбординг-попап (один раз): что за страница и к чему относится в приложении.
-  if (!localStorage.getItem(FORM_TOUR_KEY)) {
-    localStorage.setItem(FORM_TOUR_KEY, '1');
-    const d = document.createElement('div');
-    d.className = 'dlg-overlay';
-    d.innerHTML = `<div class="dlg" role="dialog" aria-modal="true">
-      <div class="dlg-title">Страница анкеты</div>
-      <div class="tour-body">
-        <p>Это карточка одной анкеты — как студенты видят её в приложении.</p>
-        <p><b>Инфо и статистика</b> — сводка: сколько ответов, вопросов, уникальных устройств, какие посты используют анкету.</p>
-        <p><b>Аналитика</b> — графики по каждому вопросу: как голосуют и что пишут студенты.</p>
-        <p><b>Все ответы</b> — таблица построчно и выгрузка CSV для Excel.</p>
-        <p class="muted">Редактирование вопросов — кнопка «Редактировать» или в списке анкет.</p>
-      </div>
-      <div class="dlg-actions"><button class="btn btn-primary" id="tour-ok">Понятно</button></div>
-    </div>`;
-    document.body.appendChild(d);
-    (d.querySelector('#tour-ok') as HTMLButtonElement).onclick = () => d.remove();
   }
 }
 
