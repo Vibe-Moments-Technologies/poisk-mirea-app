@@ -82,11 +82,12 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
       <label>Описание (Markdown)<textarea name="description" rows="8">${esc(v('description'))}</textarea>
         <span class="hint">**жирный**, *курсив*, \`код\`, списки «- пункт», заголовки «# », цитаты «&gt; », ссылки [текст](https://…). Обычный текст тоже подойдёт.</span></label>
       <div class="preview card"><div class="muted">Предпросмотр:</div><div id="pv"></div></div>
-      <label>Обложка — картинка в ленте (jpg/png/webp); можно перетащить файл сюда<input name="cover" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" /></label>
-      ${cover ? `<img class="cover-prev" src="${esc(cover)}" />` : ''}
+      <label>Фото или афиша<input name="cover" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" /></label>
+      <span class="hint">Перетащите фото сюда или выберите файл. Без обложки возьмём первое фото галереи. Если фотографий нет, приложение подберёт иллюстрацию.</span>
+      <div id="cover-preview" class="photo-preview"></div>
       <label>Галерея — свои картинки в карточке (до 8; можно перетащить сразу несколько, они добавляются к выбранным)<input name="gallery" id="pgal" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" multiple /></label>
       <div id="gal-list" class="gal-list"></div>
-      <span class="hint">Оставьте пустым — в карточке приложение покажет обложку.</span>
+      <span class="hint">В карточке можно открыть фото целиком и увеличить его.</span>
     </div>
 
     <div class="fsec"><div class="fs-title">Отклик — что произойдёт при нажатии кнопки в приложении</div>
@@ -175,8 +176,20 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
   let galleryKeep: string[] = post ? [...(post.gallery ?? [])] : [];
   let galNew: File[] = [];
   const galList = document.getElementById('gal-list')!;
+  const preview = document.getElementById('cover-preview')!;
   const newUrl = (f: File) => URL.createObjectURL(f);
+  const paintCover = () => {
+    const file = coverInput.files?.[0];
+    const src = file ? newUrl(file) : cover || galList.querySelector('img')?.src;
+    preview.innerHTML = src ? `
+      <div><img src="${esc(src)}" alt="" />Лента</div>
+      <div><img src="${esc(src)}" alt="" />Карточка</div>` : '';
+    if (file && src) preview.querySelector('img')!.onload = () => URL.revokeObjectURL(src);
+  };
   const paintGallery = () => {
+    for (const img of galList.querySelectorAll('img')) {
+      if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+    }
     galList.innerHTML =
       galleryKeep
         .map(
@@ -197,6 +210,7 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
       </div>`,
         )
         .join('');
+    paintCover();
     galList.querySelectorAll<HTMLButtonElement>('[data-gal]').forEach((b) => {
       b.onclick = () => {
         galleryKeep.splice(+b.dataset.gal!, 1);
@@ -217,10 +231,12 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
     for (const f of galNew) dt.items.add(f);
     galInput.files = dt.files;
   };
-  if (post) paintGallery();
+
 
   // ---- Drag&drop файлов: запасной путь, если окно выбора не открывается ----
   const coverInput = formEl.elements.namedItem('cover') as HTMLInputElement;
+  coverInput.addEventListener('change', paintCover);
+  if (post) paintGallery();
   const galInput = formEl.elements.namedItem('gallery') as HTMLInputElement;
   // Галерея — мультивыбор: новый дроп ДОБАВЛЯЕТ к уже выбранным (до 8 суммарно
   // с оставшимися старыми), а не затирает их. Обложка — одиночная, заменяется.
@@ -256,6 +272,7 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
       const dt = new DataTransfer();
       dt.items.add(fresh[0]);
       inp.files = dt.files;
+      paintCover();
       toast('Обложка выбрана');
     }
   };
@@ -313,7 +330,7 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
   const segBtns = document.querySelectorAll<HTMLButtonElement>('#seg .seg-btn');
 
   const paintResp = () => {
-    const isSurvey = typeSel.value === 'survey';
+    const isSurvey = contentTypes.some(t => t.code === typeSel.value && t.section === 'surveys');
     // Опрос → только анкета
     if (isSurvey && respMode === 'link') respMode = 'form';
     segBtns.forEach((b) => {
@@ -323,18 +340,21 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
     });
     if (respMode === 'form') {
       const formSelEl = document.getElementById('form_sel') as HTMLSelectElement | null;
-      const sel = forms.find((f) => f.id === formSelEl?.value);
+      const current = formSelEl?.value ?? post?.form;
+      const eligible = forms.filter(f => (f.kind === 'survey' || f.kind === 'anon_survey') === isSurvey &&
+        (!f.instant_registration || contentTypes.some(t=>t.code===typeSel.value && t.section==='events')));
+      const sel = eligible.find(f => f.id === current);
       respBlock.innerHTML = `
       <div class="callout" style="flex-direction:column;align-items:stretch;gap:10px">
-        <span>${isSurvey ? icon('clipboard', 18) + ' <b>Опрос = анкета</b> — студент заполнит её прямо в приложении.' : icon('clipboard', 18) + ' Студент заполнит анкету <b>прямо в приложении</b> — без перехода в браузер. Идеально для регистрации.'}</span>
+        <span>${isSurvey ? icon('clipboard', 18) + ' <b>Опрос</b> — студент заполнит её прямо в приложении.' : icon('clipboard', 18) + ' Студент заполнит анкету <b>прямо в приложении</b> — без перехода в браузер. Идеально для регистрации.'}</span>
         <select id="form_sel">
           <option value="">${id ? '— без анкеты —' : '— собрать новую анкету (шаг 2 после сохранения) —'}</option>
-          ${forms.map((f) => `<option value="${f.id}" ${post?.form === f.id ? 'selected' : ''}>${esc(f.title)}${f.is_active ? '' : ' (неактивна)'}</option>`).join('')}
+          ${eligible.map((f) => `<option value="${f.id}" ${sel?.id === f.id ? 'selected' : ''}>${esc(f.title)}${f.is_active ? '' : ' (неактивна)'}</option>`).join('')}
         </select>
-        ${sel && !sel.is_active ? `<span class="hint warn">Выбранная анкета неактивна: включите её в разделе «Анкеты» — иначе опрос в приложении не откроется.</span>` : ''}
+        ${sel && !sel.is_active ? `<span class="hint warn">Выбранная анкета неактивна: включите её в разделе «Заявки и опросы» — иначе опрос в приложении не откроется.</span>` : ''}
       </div>`;
       const selEl = document.getElementById('form_sel') as HTMLSelectElement;
-      if (post?.form) selEl.value = post.form;
+
       selEl.onchange = paintResp;
     } else {
       respBlock.innerHTML = `

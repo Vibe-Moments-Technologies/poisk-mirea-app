@@ -1,5 +1,6 @@
 import { pbList, pbCreate, pbUpdate } from '../pb';
 import { esc } from '../ui';
+import { icon } from '../icons';
 import { toast } from '../dialog';
 
 interface Group { id: string; name: string; institute_code: string; department: string; level_code: string; is_active: boolean }
@@ -20,7 +21,7 @@ export async function renderAcademicGroups(el: HTMLElement) {
     const options = (refs: Ref[], selected?: string) => '<option value="">Выберите</option>' + refs.map(r =>
       `<option value="${esc(r.code)}" ${r.code === selected ? 'selected' : ''}>${esc(r.title)}</option>`).join('');
     const paint = () => {
-      el.innerHTML = `<div class="row-between"><h2>Учебные группы</h2><a class="btn" href="#/catalogs">Все справочники</a></div>
+      el.innerHTML = `<div class="settings-page-head"><a class="settings-back" href="#/catalogs">${icon('left', 15)} Настройки приложения</a><div class="row-between"><div><span class="eyebrow">ДАННЫЕ СТУДЕНТА</span><h1>Учебные группы</h1></div></div></div>
         <p class="muted">Группа определяет институт, кафедру и уровень. Курс и семестр приложение рассчитывает по году поступления с началом учебного года 1 сентября.</p>
         <form id="group-editor" class="card">
           <h3>${editing ? 'Изменить группу' : 'Добавить группу'}</h3>
@@ -62,6 +63,6 @@ export async function renderAcademicGroups(el: HTMLElement) {
     };
     paint();
   } catch (error) {
-    el.innerHTML = `<h2>Учебные группы</h2><div class="error">${esc((error as Error).message)}</div><p>Для этого раздела нужна миграция product_v2.</p><a href="#/catalogs">К справочникам</a>`;
+    el.innerHTML = `<h2>Учебные группы</h2><div class="error">${esc((error as Error).message)}</div><p>Для этого раздела нужна миграция product_v2.</p><a href="#/catalogs">К настройкам приложения</a>`;
   }
 }

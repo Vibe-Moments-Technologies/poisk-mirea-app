@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:security": "node --experimental-strip-types --test ../tools/admin-security.test.mjs && python ../tools/test_metrics_db.py"
   },
   "dependencies": {},
   "devDependencies": {

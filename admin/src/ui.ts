@@ -3,6 +3,18 @@ export function esc(s: unknown): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** Accept only absolute web URLs from records before putting them in an href or src. */
+export function safeWebUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  try {
+    const url = new URL(value.trim());
+    if (!['https:', 'http:'].includes(url.protocol) || !url.hostname || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 // Скелетон загрузки вместо текста «Загрузка…»: форма повторяет будущие строки.
 export function skeletonTable(rows = 6): string {
   return `<div class="skel-table">${Array.from({ length: rows })
@@ -126,7 +138,12 @@ export function mdToHtml(src: string): string {
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/\*([^*]+)\*/g, '<i>$1</i>')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s"'<>]+)\)/g, (match, label: string, escapedUrl: string) => {
+        const href = safeWebUrl(escapedUrl.replace(/&amp;/g, '&'));
+        if (!href) return label;
+        const attr = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+        return `<a href="${attr}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      });
 
   const lines = src.replace(/\r\n/g, '\n').split('\n');
   const out: string[] = [];

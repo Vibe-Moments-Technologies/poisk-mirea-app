@@ -1,3 +1,6 @@
+import '../../core/widgets/campus.dart';
+import '../../core/format.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +26,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  bool _agenda = false;
   bool _galleryVisible = true;
   @override
   void initState() {
@@ -61,6 +65,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final posts = feed.posts
         .where((p) => p.type != 'survey' && !p.isArchived)
         .toList();
+    final last = DateTime(9999);
+    DateTime day(Post p) => DateUtils.dateOnly(p.agendaDate ?? last);
+    if (_agenda) {
+      posts.sort(
+        (a, b) => (a.agendaDate ?? last).compareTo(b.agendaDate ?? last),
+      );
+    }
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -79,25 +91,93 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             title: 'Лента',
             actions: [
               HeaderAction(
+                icon: _agenda
+                    ? Icons.view_agenda_outlined
+                    : Icons.calendar_month_outlined,
+                tooltip: _agenda ? 'Афиша' : 'По дням',
+                onTap: () => setState(() => _agenda = !_agenda),
+              ),
+              HeaderAction(
                 icon: Icons.search_rounded,
-                tooltip: 'Поиск в каталоге',
+                tooltip: 'Поиск',
                 onTap: () => _catalog(true),
               ),
             ],
             onRefresh: _refreshAll,
             slivers: [
-              if (banners.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: SpotlightGallery(
-                      banners: banners,
-                      active: _galleryVisible,
-                      onOpenPost: _openByPublicId,
-                      onOpenForm: _openFormById,
-                    ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10, horizontal: pad),
+                  child: banners.isEmpty
+                      ? Material(
+                          clipBehavior: Clip.antiAlias,
+                          borderRadius: BorderRadius.circular(19),
+                          color: const Color(0xff3258b1),
+                          child: Ink.image(
+                            image: const AssetImage('assets/campus/fest.png'),
+                            fit: BoxFit.cover,
+                            child: InkWell(
+                              onTap: _catalog,
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  minHeight: _agenda ? 140 : 186,
+                                ),
+                                padding: const EdgeInsets.all(20),
+                                alignment: Alignment.centerLeft,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'РТУ МИРЭА',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 11),
+                                    Text(
+                                      'Афиша\nкампуса',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: _agenda ? 26 : 34,
+                                        height: 1.02,
+                                        letterSpacing: -1.1,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 11),
+                                    const Text(
+                                      'Смотреть  →',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : SpotlightGallery(
+                          banners: banners,
+                          active: _galleryVisible,
+                          onOpenPost: _openByPublicId,
+                          onOpenForm: _openFormById,
+                        ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: pad),
+                  child: CampusHeading(
+                    _agenda ? 'По дням' : 'Для вас',
+                    action: 'Все предложения',
+                    onTap: _catalog,
                   ),
                 ),
+              ),
               if (feed.offline)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -108,45 +188,72 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(pad, 8, pad, 0),
+                padding: EdgeInsets.fromLTRB(pad, 0, pad, 0),
                 sliver: SliverList.separated(
                   itemCount: feed.loading ? 3 : posts.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(alpha: .55),
+                  ),
                   itemBuilder: (_, i) => feed.loading
                       ? const PostCardSkeleton()
-                      : PostCard(
-                          post: posts[i],
-                          typeTitle: contentTypeTitle(types, posts[i].type),
-                          onTap: () => _open(posts[i]),
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_agenda)
+                              SizedBox(
+                                width: 54,
+                                child:
+                                    i > 0 && day(posts[i]) == day(posts[i - 1])
+                                    ? null
+                                    : Padding(
+                                        padding: const EdgeInsets.only(top: 12),
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              day(posts[i]) == last
+                                                  ? '–'
+                                                  : '${day(posts[i]).day}',
+                                              style: AppText.largeTitle
+                                                  .copyWith(
+                                                    color: colors.primary,
+                                                    height: 1.1,
+                                                  ),
+                                            ),
+                                            Text(
+                                              day(posts[i]) == last
+                                                  ? 'Без даты'
+                                                  : dateShort(day(posts[i]))
+                                                        .split(' ')
+                                                        .last,
+                                              style: AppText.caption.copyWith(
+                                                color: colors.primary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                              ),
+                            Expanded(
+                              child: PostCard(
+                                agenda: _agenda,
+                                post: posts[i],
+                                typeTitle: contentTypeTitle(
+                                  types,
+                                  posts[i].type,
+                                ),
+                                onTap: () => _open(posts[i]),
+                              ),
+                            ),
+                          ],
                         ),
                 ),
               ),
-              if (!feed.loading)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(pad, 24, pad, 32),
-                    child: Column(
-                      children: [
-                        Text(
-                          posts.isEmpty
-                              ? 'Пока нет рекомендаций'
-                              : 'Вы посмотрели подборку',
-                          style: AppText.headline,
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Все события, предложения и опросы — в каталоге.',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 12),
-                        OutlinedButton(
-                          onPressed: _catalog,
-                          child: const Text('Открыть каталог'),
-                        ),
-                      ],
-                    ),
-                  ),
+              if (!feed.loading && posts.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Center(child: Text('Пока нет рекомендаций')),
                 ),
+              const SliverToBoxAdapter(child: SizedBox(height: 32)),
             ],
           ),
         ),
@@ -235,6 +342,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ? 'Нет соединения — попробуйте ещё раз'
                   : 'Анкета $formId не найдена',
             ),
+          ),
+        );
+        return;
+      }
+      if (!form.isSurveyKind) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Откройте заявку из карточки события или вакансии.'),
           ),
         );
         return;

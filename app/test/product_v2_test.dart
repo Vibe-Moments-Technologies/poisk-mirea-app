@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'widget_smoke_test.dart' as fixture;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mirea_career/data/local_store.dart';
@@ -87,11 +89,13 @@ void main() {
   testWidgets('Long feed cards fit a narrow screen with large text', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320,700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(home: MediaQuery(data: const MediaQueryData(
+    final container=await fixture.container(profile:const StudentProfile(completed:true));
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(container:container,child:MaterialApp(home: MediaQuery(data: const MediaQueryData(
       size:Size(320,700), textScaler:TextScaler.linear(1.5)), child: Scaffold(body: ListView(children:[
         PostCard(post: const Post(id:'p',organizationId:'o',title:'Карьерный день института кибербезопасности и цифровых технологий',
           description:'',type:'event',format:'offline',status:'published',organizationName:'РТУ МИРЭА'),onTap:(){}),
-      ])))));
+      ]))))));
     expect(tester.takeException(),isNull);
   });
 }

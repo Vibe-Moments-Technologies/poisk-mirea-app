@@ -57,21 +57,21 @@ class FeedFilters {
     bool? onlyUpcoming,
     bool? showArchived,
     bool? sortByPopularity,
-  }) =>
-      FeedFilters(
-        query: query ?? this.query,
-        types: types ?? this.types,
-        campus: campus == _unset ? this.campus : campus as String?,
-        institute: institute == _unset ? this.institute : institute as String?,
-        format: format == _unset ? this.format : format as String?,
-        organizationId:
-            organizationId == _unset ? this.organizationId : organizationId as String?,
-        tags: tags ?? this.tags,
-        source: source == _unset ? this.source : source as String?,
-        onlyUpcoming: onlyUpcoming ?? this.onlyUpcoming,
-        showArchived: showArchived ?? this.showArchived,
-        sortByPopularity: sortByPopularity ?? this.sortByPopularity,
-      );
+  }) => FeedFilters(
+    query: query ?? this.query,
+    types: types ?? this.types,
+    campus: campus == _unset ? this.campus : campus as String?,
+    institute: institute == _unset ? this.institute : institute as String?,
+    format: format == _unset ? this.format : format as String?,
+    organizationId: organizationId == _unset
+        ? this.organizationId
+        : organizationId as String?,
+    tags: tags ?? this.tags,
+    source: source == _unset ? this.source : source as String?,
+    onlyUpcoming: onlyUpcoming ?? this.onlyUpcoming,
+    showArchived: showArchived ?? this.showArchived,
+    sortByPopularity: sortByPopularity ?? this.sortByPopularity,
+  );
 
   static const _unset = Object();
 
@@ -80,36 +80,59 @@ class FeedFilters {
   /// Сохранение между запусками: фильтры — настройка интерфейса, а не
   /// серверные данные, и сбрасывать их при каждом старте раздражает.
   Map<String, dynamic> toJson() => {
-        'query': query,
-        'types': types.toList(),
-        'campus': campus,
-        'institute': institute,
-        'format': format,
-        'organizationId': organizationId,
-        'tags': tags.toList(),
-        'source': source,
-        'onlyUpcoming': onlyUpcoming,
-        'showArchived': showArchived,
-        'sortByPopularity': sortByPopularity,
-      };
+    'query': query,
+    'types': types.toList(),
+    'campus': campus,
+    'institute': institute,
+    'format': format,
+    'organizationId': organizationId,
+    'tags': tags.toList(),
+    'source': source,
+    'onlyUpcoming': onlyUpcoming,
+    'showArchived': showArchived,
+    'sortByPopularity': sortByPopularity,
+  };
 
   factory FeedFilters.fromJson(Map<String, dynamic> j) => FeedFilters(
-        query: j['query'] as String? ?? '',
-        types: {...?(j['types'] as List?)?.cast<String>()},
-        campus: j['campus'] as String?,
-        institute: j['institute'] as String?,
-        format: j['format'] as String?,
-        organizationId: j['organizationId'] as String?,
-        tags: {...?(j['tags'] as List?)?.cast<String>()},
-        source: j['source'] as String?,
-        onlyUpcoming: j['onlyUpcoming'] as bool? ?? false,
-        showArchived: j['showArchived'] as bool? ?? false,
-        sortByPopularity: j['sortByPopularity'] as bool? ?? false,
-      );
+    query: j['query'] as String? ?? '',
+    types: {...?(j['types'] as List?)?.cast<String>()},
+    campus: j['campus'] as String?,
+    institute: j['institute'] as String?,
+    format: j['format'] as String?,
+    organizationId: j['organizationId'] as String?,
+    tags: {...?(j['tags'] as List?)?.cast<String>()},
+    source: j['source'] as String?,
+    onlyUpcoming: j['onlyUpcoming'] as bool? ?? false,
+    showArchived: j['showArchived'] as bool? ?? false,
+    sortByPopularity: j['sortByPopularity'] as bool? ?? false,
+  );
 }
 
 /// Применяет фильтры к ленте. Чистая функция — тестируется без сети.
-List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now, bool preserveOrder = false}) {
+bool _matchesQuery(String text, String query) {
+  final clean = text.toLowerCase().replaceAll('ё', 'е');
+  return query
+      .toLowerCase()
+      .replaceAll('ё', 'е')
+      .split(RegExp(r'\s+'))
+      .every(
+        (word) => clean.contains(
+          word.replaceFirstMapped(
+            RegExp(
+              r'^(хакатон|стажировк|ваканси|мероприяти|событи|опрос|концерт)(и|ы|я|а|е|й)$',
+            ),
+            (m) => m[1]!,
+          ),
+        ),
+      );
+}
+
+List<Post> applyFilters(
+  List<Post> posts,
+  FeedFilters f, {
+  DateTime? now,
+  bool preserveOrder = false,
+}) {
   final today = now ?? DateTime.now();
   final q = f.query.trim().toLowerCase();
 
@@ -117,7 +140,9 @@ List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now, bool pr
     if (f.source != null && p.organizationType != f.source) return false;
     if (f.types.isNotEmpty && !f.types.contains(p.type)) return false;
     if (f.format != null && p.format != f.format) return false;
-    if (f.organizationId != null && p.organizationId != f.organizationId) return false;
+    if (f.organizationId != null && p.organizationId != f.organizationId) {
+      return false;
+    }
     if (f.campus != null && !p.matchesCampus(f.campus)) return false;
     if (f.institute != null && !p.matchesInstitute(f.institute)) return false;
     if (f.tags.isNotEmpty && !f.tags.any(p.tags.contains)) return false;
@@ -128,11 +153,33 @@ List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now, bool pr
     }
     if (f.onlyUpcoming) {
       final d = p.startDate;
-      if (d != null && d.isBefore(DateTime(today.year, today.month, today.day))) return false;
+      if (d != null &&
+          d.isBefore(DateTime(today.year, today.month, today.day))) {
+        return false;
+      }
     }
     if (q.isNotEmpty) {
-      final haystack = '${p.title} ${p.description} ${p.tags.join(' ')} ${p.organizationName ?? ''}'.toLowerCase();
-      if (!haystack.contains(q)) return false;
+      final category = switch (p.type) {
+        'internship' => 'стажировка',
+        'vacancy' => 'вакансия',
+        'event' => 'мероприятие событие',
+        _ => p.type,
+      };
+      final haystack = [
+        p.title,
+        p.description,
+        ...p.tags,
+        ...p.directions,
+        p.authorLabel ?? '',
+        category,
+        p.format,
+        switch (p.format) {
+          'online' => 'онлайн',
+          'hybrid' => 'гибрид',
+          _ => 'офлайн',
+        },
+      ].join(' ');
+      if (!_matchesQuery(haystack, q)) return false;
     }
     return true;
   }).toList();
@@ -160,7 +207,12 @@ List<Post> applyFilters(List<Post> posts, FeedFilters f, {DateTime? now, bool pr
 
 /// Веса скоринга «Для вас» (docs/ARCHITECTURE.md §3).
 class ScoreWeights {
-  const ScoreWeights({this.campus = 3, this.institute = 3, this.tag = 2, this.targetAll = 1});
+  const ScoreWeights({
+    this.campus = 3,
+    this.institute = 3,
+    this.tag = 2,
+    this.targetAll = 1,
+  });
   final int campus;
   final int institute;
   final int tag;
@@ -168,9 +220,15 @@ class ScoreWeights {
 }
 
 /// Скоринг релевантности. Полностью локальный: профиль не покидает устройство.
-int scoreFor(Post p, StudentProfile profile, {ScoreWeights w = const ScoreWeights()}) {
+int scoreFor(
+  Post p,
+  StudentProfile profile, {
+  ScoreWeights w = const ScoreWeights(),
+}) {
   var score = p.priorityWeight;
-  if (profile.campus != null && p.campuses.contains(profile.campus)) score += w.campus;
+  if (profile.campus != null && p.campuses.contains(profile.campus)) {
+    score += w.campus;
+  }
   if (profile.institute != null && p.institutes.contains(profile.institute)) {
     score += w.institute;
   }
@@ -187,7 +245,9 @@ List<Post> forYou(List<Post> posts, StudentProfile profile, {int limit = 10}) {
   scored.sort((a, b) {
     final c = b.$2.compareTo(a.$2);
     if (c != 0) return c;
-    return (b.$1.publishedAt ?? DateTime(0)).compareTo(a.$1.publishedAt ?? DateTime(0));
+    return (b.$1.publishedAt ?? DateTime(0)).compareTo(
+      a.$1.publishedAt ?? DateTime(0),
+    );
   });
   final relevant = scored.where((e) => e.$2 > 0).map((e) => e.$1).toList();
   return relevant.take(limit).toList();
@@ -204,9 +264,9 @@ List<Post> forYou(List<Post> posts, StudentProfile profile, {int limit = 10}) {
 /// с одинаковым признаком «приходили бы в случайном порядке» — в избранном
 /// это ломало «сначала недавно добавленные», в каталоге — порядок фильтра.
 List<Post> priorityFirst(List<Post> posts) => [
-      for (final p in posts.where((p) => p.isFeatured)) p,
-      for (final p in posts.where((p) => !p.isFeatured)) p,
-    ];
+  for (final p in posts.where((p) => p.isFeatured)) p,
+  for (final p in posts.where((p) => !p.isFeatured)) p,
+];
 
 /// Лента главной (docs/UI.md §4).
 ///
@@ -221,7 +281,9 @@ List<Post> homeFeed(List<Post> posts, StudentProfile profile) {
     final c = b.$2.compareTo(a.$2);
     if (c != 0) return c;
     // 3) свежее — выше
-    return (b.$1.publishedAt ?? DateTime(0)).compareTo(a.$1.publishedAt ?? DateTime(0));
+    return (b.$1.publishedAt ?? DateTime(0)).compareTo(
+      a.$1.publishedAt ?? DateTime(0),
+    );
   });
   return scored.map((e) => e.$1).toList();
 }
@@ -230,10 +292,15 @@ List<Post> homeFeed(List<Post> posts, StudentProfile profile) {
 /// deliberately exclude them rather than showing results that fail a filter.
 bool matchesSurveyFilters(FormDefinition form, FeedFilters f) {
   if (f.types.isNotEmpty && !f.types.contains('survey')) return false;
-  if (f.campus != null || f.institute != null || f.format != null ||
-      f.organizationId != null || f.source != null || f.tags.isNotEmpty || f.onlyUpcoming) {
+  if (f.campus != null ||
+      f.institute != null ||
+      f.format != null ||
+      f.organizationId != null ||
+      f.source != null ||
+      f.tags.isNotEmpty ||
+      f.onlyUpcoming) {
     return false;
   }
   if (f.showArchived != form.isExpired) return false;
-  return '${form.title} ${form.authorName ?? ''}'.toLowerCase().contains(f.query.trim().toLowerCase());
+  return _matchesQuery('опрос ${form.title} ${form.authorName ?? ''}', f.query);
 }

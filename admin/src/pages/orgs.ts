@@ -1,7 +1,7 @@
 import { pbList, pbCreate, pbUpdate, pbDelete } from '../pb';
 import type { Org, Post } from '../types';
 import { ORG_TYPES } from '../catalogs';
-import { esc, skeletonTable, emptyState, plural } from '../ui';
+import { esc, safeWebUrl, skeletonTable, emptyState, plural } from '../ui';
 import { icon } from '../icons';
 import { confirmDialog, toast, openMenu, closeMenu } from '../dialog';
 
@@ -37,7 +37,7 @@ export async function renderOrgs(el: HTMLElement, noHeader = false) {
         : `<table class="tbl"><thead><tr><th></th><th>Организация</th><th>Тип</th><th style="text-align:right">Постов</th><th></th></tr></thead><tbody>
     ${orgs
       .map((o) => {
-        const logo = o.logo_url || null;
+        const logo = safeWebUrl(o.logo_url);
         return `<tr>
         <td>${logo ? `<img class="thumb" src="${esc(logo)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'" />` : `<div class="thumb empty">${icon('building', 20)}</div>`}</td>
         <td><b>${esc(o.name)}</b>${isSystem(o) ? ` <span class="st st-draft">служебная</span>` : ''}

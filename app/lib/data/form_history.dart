@@ -17,6 +17,11 @@ class FormSubmission {
     required this.postTitle,
     required this.formTitle,
     required this.submittedAt,
+    this.kind,
+    this.registered = false,
+    this.eventDate,
+    this.eventEnd,
+    this.venue,
     this.answers = const {},
     this.successText,
     this.questions = const [],
@@ -24,6 +29,25 @@ class FormSubmission {
 
   final String formId;
   final String postId;
+  final String? kind;
+  final bool registered;
+  final DateTime? eventDate;
+  final DateTime? eventEnd;
+  final String? venue;
+  String get title => postTitle.isEmpty ? formTitle : postTitle;
+  bool isPast(DateTime now) => (eventEnd ?? eventDate ?? now).isBefore(
+    DateTime(now.year, now.month, now.day),
+  );
+  // Старые снимки не содержали kind. У отдельных опросов не было postId.
+  bool get isSurvey =>
+      kind == 'survey' ||
+      kind == 'anon_survey' ||
+      ((kind ?? '').isEmpty && postId.isEmpty);
+  String get historyKey => isSurvey
+      ? 'survey:$formId'
+      : postId.isEmpty
+      ? 'application:$formId'
+      : postId;
 
   /// Снимок заголовка поста на момент отправки: пост может уйти в архив
   /// или быть удалён на сервере, а карточка «Мои анкеты» должна остаться
@@ -56,24 +80,29 @@ class FormSubmission {
   /// через запятую, остальное — как есть. Голубые «true» в снимке
   /// никто читать не должен.
   static String answerText(Object? v) => switch (v) {
-        null => '—',
-        bool() => v ? 'Да' : 'Нет',
-        List() => v.isEmpty ? '—' : v.join(', '),
-        _ => '$v',
-      };
+    null => '—',
+    bool() => v ? 'Да' : 'Нет',
+    List() => v.isEmpty ? '—' : v.join(', '),
+    _ => '$v',
+  };
 
   Map<String, dynamic> toJson() => {
-        'form_id': formId,
-        'post_id': postId,
-        'post_title': postTitle,
-        'form_title': formTitle,
-        'submitted_at': submittedAt.toIso8601String(),
-        'answers': answers,
-        'success_text': successText,
-        'questions': [
-          for (final q in questions) {'id': q.$1, 'text': q.$2},
-        ],
-      };
+    'form_id': formId,
+    'post_id': postId,
+    'kind': kind,
+    'registered': registered,
+    'event_date': eventDate?.toIso8601String(),
+    'event_end': eventEnd?.toIso8601String(),
+    'venue': venue,
+    'post_title': postTitle,
+    'form_title': formTitle,
+    'submitted_at': submittedAt.toIso8601String(),
+    'answers': answers,
+    'success_text': successText,
+    'questions': [
+      for (final q in questions) {'id': q.$1, 'text': q.$2},
+    ],
+  };
 
   static FormSubmission? tryParse(Object? json) {
     if (json is! Map) return null;
@@ -85,11 +114,15 @@ class FormSubmission {
     return FormSubmission(
       formId: formId,
       postId: postId,
+      kind: json['kind'] as String?,
+      registered: json['registered'] == true,
+      eventDate: DateTime.tryParse(json['event_date'] as String? ?? ''),
+      eventEnd: DateTime.tryParse(json['event_end'] as String? ?? ''),
+      venue: json['venue'] as String?,
       postTitle: json['post_title'] as String? ?? '',
       formTitle: json['form_title'] as String? ?? '',
       submittedAt: at,
-      answers:
-          (json['answers'] as Map?)?.cast<String, dynamic>() ?? const {},
+      answers: (json['answers'] as Map?)?.cast<String, dynamic>() ?? const {},
       successText: json['success_text'] as String?,
       questions: [
         for (final q in (json['questions'] as List? ?? const []))
@@ -108,16 +141,15 @@ class FormSubmission {
 /// NSApplicationSupportDirectory, Android: filesDir) — приватная папка
 /// приложения, не видна в системном файловом менеджере и не чистится ОС.
 ///
-/// Одна анкета на пост: повторная отправка блокируется на уровне UI,
-/// поэтому ключ — postId.
+/// Для опросов храним последний ответ на форму, для заявок — на публикацию.
 class FormHistoryStore {
   FormHistoryStore._(this._file);
 
   /// История в памяти, без файла — для тестов и сред без файловой системы.
   FormHistoryStore.inMemory([List<FormSubmission> submissions = const []])
-      : _file = _memOnlyFile {
+    : _file = _memOnlyFile {
     for (final s in submissions) {
-      _byPost[s.postId] = s;
+      _byKey[s.historyKey] = s;
     }
   }
 
@@ -127,7 +159,7 @@ class FormHistoryStore {
   static const _fileName = 'form_history.json';
 
   final File _file;
-  final Map<String, FormSubmission> _byPost = {};
+  final Map<String, FormSubmission> _byKey = {};
 
   /// Открывает (или создаёт) историю. Сбой чтения — не повод падать:
   /// начинаем с пустой истории.
@@ -152,7 +184,7 @@ class FormHistoryStore {
       final list = jsonDecode(raw) as List?;
       for (final e in list ?? const []) {
         final s = FormSubmission.tryParse(e);
-        if (s != null) _byPost[s.postId] = s;
+        if (s != null) _byKey[s.historyKey] = s;
       }
     } catch (_) {
       // нет файла или битый JSON — пустая история
@@ -162,8 +194,9 @@ class FormHistoryStore {
   Future<void> _save() async {
     if (identical(_file, _memOnlyFile)) return; // память, файл не пишем
     try {
-      final json = jsonEncode(
-          [for (final s in _byPost.values) s.toJson()]); // порядок вставки
+      final json = jsonEncode([
+        for (final s in _byKey.values) s.toJson(),
+      ]); // порядок вставки
       await _file.writeAsString(json, flush: true);
     } catch (_) {
       // запись не удалась — история останется в памяти до перезапуска;
@@ -172,18 +205,18 @@ class FormHistoryStore {
   }
 
   List<FormSubmission> get all {
-    final list = _byPost.values.toList();
+    final list = _byKey.values.toList();
     list.sort((a, b) => b.submittedAt.compareTo(a.submittedAt)); // новые сверху
     return list;
   }
 
-  FormSubmission? forPost(String postId) => _byPost[postId];
+  FormSubmission? forPost(String postId) => _byKey[postId];
 
-  bool hasForPost(String postId) => _byPost.containsKey(postId);
+  bool hasForPost(String postId) => _byKey.containsKey(postId);
 
   /// Опросы без поста (раздел «Опросы»): история по formId.
   FormSubmission? forForm(String formId) {
-    for (final s in _byPost.values) {
+    for (final s in _byKey.values) {
       if (s.formId == formId) return s;
     }
     return null;
@@ -192,7 +225,7 @@ class FormHistoryStore {
   bool hasForForm(String formId) => forForm(formId) != null;
 
   Future<void> add(FormSubmission submission) async {
-    _byPost[submission.postId] = submission;
+    _byKey[submission.historyKey] = submission;
     await _save();
   }
 }

@@ -7,18 +7,19 @@
 //   POST /api/metrics/view/{postId}   — просмотр; заголовок X-Visitor-Id
 //                                        (идентификатор устройства из SP)
 //                                        дедуплицирует: 1 просмотр на посетителя.
-//   POST /api/metrics/favorite        — { post_id, delta } где delta = 1 | -1;
-//                                        счётчик не уходит ниже нуля.
+//   POST /api/metrics/favorite        — { post_id, delta } + X-Visitor-Id;
+//                                        хранит активное избранное устройства,
+//                                        повтор запроса не меняет счётчик.
 //
 // Особенность v0.28 (проверено на живом инстансе): тело route-хендлера
 // компилируется отдельной программой и не видит ни область видимости файла,
 // ни globalThis. Поэтому хендлеры полностью самодостаточны: DDL идемпотентен
-// и выполняется на каждом запросе (для SQLite это дешёвый no-op), общее
-// состояние не используется. Рейт-лимит не заведён: дедупликация уже режет
-// накрутку просмотров, favorites — косметический счётчик с clamp на нуле.
+// и выполняется на каждом запросе (для SQLite это дешёвый no-op). Избранное
+// идемпотентно на пару (post, anonymous device id); личность устройства не
+// подтверждается, поэтому поддельные ID всё ещё требуют отдельного rate-limit.
 //
-// Дедупликация — служебная таблица metric_events (не коллекция, наружу
-// не торчит); чистка старых строк — ночным cronAdd.
+// Служебная таблица metric_events (не коллекция, наружу не торчит). Просмотры
+// чистятся через 90 дней; активные избранные записи остаются до снятия.
 //
 // Деплой: копия в репо (pb_hooks/metrics.pb.js), на сервере —
 // /opt/mirea-pocketbase/pb_hooks/metrics.pb.js (хот-релоад на Linux).
@@ -27,7 +28,7 @@
 cronAdd("metricsCleanup", "0 4 * * *", () => {
   $app
     .db()
-    .newQuery("DELETE FROM metric_events WHERE created_at < datetime('now', '-90 days')")
+    .newQuery("DELETE FROM metric_events WHERE kind = 'view' AND created_at < datetime('now', '-90 days')")
     .execute();
 });
 
@@ -46,13 +47,21 @@ routerAdd("POST", "/api/metrics/view/{postId}", (e) => {
         "created_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
     )
     .execute();
-  $app
-    .db()
-    .newQuery(
-      "CREATE UNIQUE INDEX IF NOT EXISTS metric_events_uniq ON metric_events (post_id, visitor, kind)"
-    )
-    .execute();
-
+  $app.db().newQuery(
+    "CREATE UNIQUE INDEX IF NOT EXISTS metric_events_uniq ON metric_events (post_id, visitor, kind)"
+  ).execute();
+  $app.db().newQuery(
+    "CREATE TRIGGER IF NOT EXISTS metric_view_added AFTER INSERT ON metric_events " +
+      "WHEN NEW.kind = 'view' BEGIN UPDATE posts SET views_count = views_count + 1 WHERE id = NEW.post_id; END"
+  ).execute();
+  $app.db().newQuery(
+    "CREATE TRIGGER IF NOT EXISTS metric_favorite_added AFTER INSERT ON metric_events " +
+      "WHEN NEW.kind = 'favorite' BEGIN UPDATE posts SET favorites_count = favorites_count + 1 WHERE id = NEW.post_id; END"
+  ).execute();
+  $app.db().newQuery(
+    "CREATE TRIGGER IF NOT EXISTS metric_favorite_removed AFTER DELETE ON metric_events " +
+      "WHEN OLD.kind = 'favorite' BEGIN UPDATE posts SET favorites_count = max(0, favorites_count - 1) WHERE id = OLD.post_id; END"
+  ).execute();
   // пост существует и опубликован?
   let status = "";
   try {
@@ -89,15 +98,9 @@ routerAdd("POST", "/api/metrics/view/{postId}", (e) => {
 
   $app
     .db()
-    .newQuery("INSERT INTO metric_events (post_id, visitor, kind) VALUES ({:p}, {:v}, 'view')")
+    .newQuery("INSERT OR IGNORE INTO metric_events (post_id, visitor, kind) VALUES ({:p}, {:v}, 'view')")
     .bind({ p: postId, v: visitor })
     .execute();
-  $app
-    .db()
-    .newQuery("UPDATE posts SET views_count = views_count + 1 WHERE id = {:p}")
-    .bind({ p: postId })
-    .execute();
-
   return e.json(200, { counted: true });
 });
 
@@ -110,6 +113,10 @@ routerAdd("POST", "/api/metrics/favorite", (e) => {
   const delta = Number(body.delta);
   if (!postId || (delta !== 1 && delta !== -1)) {
     throw new BadRequestError("post_id and delta (1 | -1) are required");
+  }
+  const visitor = String(e.request.header.get("X-Visitor-Id") || "").trim();
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(visitor)) {
+    throw new BadRequestError("A valid X-Visitor-Id is required");
   }
 
   // пост существует и опубликован?
@@ -127,11 +134,28 @@ routerAdd("POST", "/api/metrics/favorite", (e) => {
   }
   if (status !== "published") return e.json(200, { ok: false });
 
-  $app
-    .db()
-    .newQuery("UPDATE posts SET favorites_count = max(0, favorites_count + {:d}) WHERE id = {:p}")
-    .bind({ d: delta, p: postId })
-    .execute();
+  // Persist one active favorite per anonymous device. SQLite's unique index
+  // makes retries idempotent and avoids trusting an arbitrary client delta.
+  $app.db().newQuery(
+    "CREATE TABLE IF NOT EXISTS metric_events (" +
+      "id INTEGER PRIMARY KEY AUTOINCREMENT, post_id TEXT NOT NULL, visitor TEXT NOT NULL, " +
+      "kind TEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)"
+  ).execute();
+  $app.db().newQuery(
+    "CREATE UNIQUE INDEX IF NOT EXISTS metric_events_uniq ON metric_events (post_id, visitor, kind)"
+  ).execute();
+  $app.db().newQuery(
+    "CREATE TRIGGER IF NOT EXISTS metric_favorite_added AFTER INSERT ON metric_events " +
+      "WHEN NEW.kind = 'favorite' BEGIN UPDATE posts SET favorites_count = favorites_count + 1 WHERE id = NEW.post_id; END"
+  ).execute();
+  $app.db().newQuery(
+    "CREATE TRIGGER IF NOT EXISTS metric_favorite_removed AFTER DELETE ON metric_events " +
+      "WHEN OLD.kind = 'favorite' BEGIN UPDATE posts SET favorites_count = max(0, favorites_count - 1) WHERE id = OLD.post_id; END"
+  ).execute();
+  const action = delta === 1
+    ? "INSERT OR IGNORE INTO metric_events (post_id, visitor, kind) VALUES ({:p}, {:v}, 'favorite')"
+    : "DELETE FROM metric_events WHERE post_id = {:p} AND visitor = {:v} AND kind = 'favorite'";
+  $app.db().newQuery(action).bind({ p: postId, v: visitor }).execute();
 
-  return e.json(200, { ok: true });
+  return e.json(200, { ok: true, favorited: delta === 1 });
 });

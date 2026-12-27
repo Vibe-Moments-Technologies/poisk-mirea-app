@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'campus.dart';
 import '../theme/app_theme.dart';
 
 /// Шапка экрана: название слева, действия справа.
@@ -66,26 +67,18 @@ class HeaderAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: IconButton(
-        onPressed: onTap,
-        tooltip: tooltip,
-        visualDensity: VisualDensity.compact,
-        style: IconButton.styleFrom(
-          minimumSize: const Size(44, 44),
-          padding: EdgeInsets.zero,
-          backgroundColor: active
-              ? scheme.primary.withValues(alpha: 0.14)
-              : scheme.surface,
-          foregroundColor: active ? scheme.primary : scheme.onSurface,
-          side: BorderSide(
-            color: active ? scheme.primary : AppColors.separator(context),
-          ),
-          shape: const CircleBorder(),
-        ),
-        icon: Icon(icon, size: 20),
-      ),
+    final name = icon == Icons.search_rounded
+        ? 'search'
+        : icon == Icons.calendar_month_outlined
+        ? 'calendar'
+        : icon == Icons.view_agenda_outlined
+        ? 'afisha'
+        : null;
+    final color = active ? scheme.primary : scheme.onSurface;
+    return IconButton(
+      onPressed: onTap,
+      tooltip: tooltip,
+      icon: name == null ? Icon(icon, color: color) : campusIcon(name, color),
     );
   }
 }

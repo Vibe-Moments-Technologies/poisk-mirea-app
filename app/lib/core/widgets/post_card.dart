@@ -1,103 +1,144 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../state/providers.dart';
+import '../../data/app_analytics.dart';
+import 'campus.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/catalogs.dart';
 import '../../data/models.dart';
 import '../format.dart';
 import '../theme/app_theme.dart';
-import 'content_card.dart';
+
 import 'post_image.dart';
 import 'fact_chip.dart';
 
-/// Title and facts use the full width; the cover never squeezes the title.
-class PostCard extends StatelessWidget {
+Future<void> toggleBookmark(WidgetRef ref, Post post) async {
+  final metrics = ref.read(metricsProvider);
+  final added = await ref.read(favoritesProvider.notifier).toggle(post.id);
+  metrics.registerFavorite(post.id, added ? 1 : -1);
+  AppAnalytics.event(added ? 'favorite_added' : 'favorite_removed', {
+    'content_type': post.type,
+  });
+}
+
+class PostCard extends ConsumerWidget {
   const PostCard({
     super.key,
     required this.post,
     required this.onTap,
+    this.agenda = false,
     this.typeTitle,
   });
   final Post post;
+  final bool agenda;
   final VoidCallback onTap;
   final String? typeTitle;
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final career = post.type == 'vacancy' || post.type == 'internship';
-    final muted = theme.colorScheme.onSurfaceVariant;
-    return ContentCard(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = Theme.of(context).colorScheme;
+    final saved = ref.watch(
+      favoritesProvider.select((ids) => ids.contains(post.id)),
+    );
+    final title = typeTitle ?? Catalogs.postTypeTitle(post.type);
+    final start = post.startDate;
+    final meta = agenda && !post.isCareer && start != null
+        ? (start.hour == 0 && start.minute == 0 ? title : timeOf(start))
+        : post.isCareer || post.startDate == null
+        ? title
+        : dateWithTime(post.startDate!);
+    final venue = post.campuses.isNotEmpty && post.format != 'online'
+        ? Catalogs.campusTitle(post.campuses.first)
+        : Catalogs.formats[post.format];
+    final urgent = urgencyLabel(post.deadline);
+    return InkWell(
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              FactChip(
-                typeTitle ?? Catalogs.postTypeTitle(post.type),
-                icon: career ? Icons.work_outline : Icons.event_outlined,
-                color: theme.colorScheme.primary,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!agenda || MediaQuery.sizeOf(context).width >= 365)
+              PostCover(
+                post: post,
+                size: agenda
+                    ? 46
+                    : MediaQuery.sizeOf(context).width < 355
+                    ? 62
+                    : 78,
+                wide: !agenda,
               ),
-              if (post.startDate != null)
-                FactChip(
-                  dateShort(post.startDate!),
-                  icon: Icons.calendar_today_outlined,
-                ),
-            ],
-          ),
-          if ((post.imageUrl ?? '').isNotEmpty) ...[
-            const SizedBox(height: 12),
-            AspectRatio(
-              aspectRatio: 2.25,
-              child: PostCover(post: post, size: null, radius: 12),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    meta,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: post.isCareer
+                          ? (c.brightness == Brightness.dark
+                                ? const Color(0xff70decc)
+                                : const Color(0xff10746f))
+                          : c.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    post.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      height: 1.19,
+                      letterSpacing: -.45,
+                    ),
+                  ),
+                  if (!agenda && post.authorLabel?.isNotEmpty == true)
+                    Text(
+                      post.authorLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: c.onSurfaceVariant),
+                    ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      if (venue != null)
+                        FactChip(
+                          venue,
+                          icon: post.format == 'online'
+                              ? Icons.language_rounded
+                              : Icons.place_outlined,
+                        ),
+                      if (urgent != null)
+                        FactChip(
+                          urgent,
+                          icon: Icons.bolt_rounded,
+                          color: AppColors.warning,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: saved ? 'Убрать из закладок' : 'В закладки',
+              onPressed: () => toggleBookmark(ref, post),
+              icon: saved
+                  ? Icon(Icons.bookmark_rounded, color: c.primary)
+                  : campusIcon('bookmark', c.onSurfaceVariant, size: 21),
             ),
           ],
-          const SizedBox(height: 12),
-          Text(
-            post.title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-            ),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if ((post.authorLabel ?? '').isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              post.authorLabel!,
-              style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (Catalogs.formats[post.format] != null)
-                FactChip(
-                  Catalogs.formats[post.format]!,
-                  icon: post.format == 'online'
-                      ? Icons.videocam_outlined
-                      : Icons.place_outlined,
-                ),
-              if (post.campuses.isNotEmpty)
-                FactChip(
-                  Catalogs.campusTitle(post.campuses.first),
-                  icon: Icons.location_on_outlined,
-                ),
-              if (urgencyLabel(post.endDate) != null)
-                FactChip(
-                  urgencyLabel(post.endDate)!,
-                  icon: Icons.bolt_rounded,
-                  color: AppColors.warning,
-                ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

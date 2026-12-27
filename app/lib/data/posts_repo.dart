@@ -297,7 +297,7 @@ class PostsRepo {
   Future<List<FormDefinition>> fetchSurveyForms() async {
     if (isOffline) return const [];
 
-    final filter = Uri.encodeComponent('(kind="survey" || kind="anon_survey")');
+    final filter = Uri.encodeComponent('is_active=true && (kind="survey" || kind="anon_survey")');
     // sort нет: у forms нет системного created (ловушка 6.8 справки),
     // порядок задаёт панель своими полями — здесь порядок ответа.
     final url = '$_baseUrl/api/collections/forms/records'
@@ -319,6 +319,7 @@ class PostsRepo {
       return items
           .map((e) => FormDefinition.tryParse(e, baseUrl: _baseUrl))
           .whereType<FormDefinition>()
+          .where((f)=>f.isSurveyKind)
           .toList();
     } catch (_) {
       return const [];
@@ -439,12 +440,14 @@ class PostsRepo {
   /// а сервер дополнительно не даёт счётчику уйти ниже нуля (clamp).
   ///
   /// false — сети нет/ошибка: вызов повторится из офлайн-очереди.
-  Future<bool> modifyFavorites(String postId, int delta) async {
+  Future<bool> modifyFavorites(String postId, int delta,
+      {required String visitorId}) async {
     if (isOffline) return false;
 
     return AppHttpClient.instance.postJson(
       '$_baseUrl/api/metrics/favorite',
       {'post_id': postId, 'delta': delta},
+      visitorId: visitorId,
     );
   }
 
@@ -468,6 +471,7 @@ class PostsRepo {
   }) async {
     if (isOffline) return FormSubmitResult.networkError;
 
+    var registered = false;
     var duplicate = false;
     var closed = false;
     final ok = await AppHttpClient.instance.postJson(
@@ -479,6 +483,7 @@ class PostsRepo {
         'device_id': deviceId,
       },
       onResponse: (code, json) {
+        registered = json['registered']==true;
         // Хук form-once.pb.js: 400 + сообщение. Различаем по тексту
         // (формат PocketBase ApiError, поле message):
         // «Вы уже отвечали…» — дубль, «Опрос завершён…» — закрыт
@@ -493,7 +498,7 @@ class PostsRepo {
         }
       },
     );
-    if (ok) return FormSubmitResult.ok;
+    if (ok) return registered ? FormSubmitResult.registered : FormSubmitResult.ok;
     if (duplicate) return FormSubmitResult.duplicate;
     if (closed) return FormSubmitResult.closed;
     return FormSubmitResult.networkError;
@@ -615,6 +620,7 @@ class PostsRepo {
       formSuccessText: form?.successText,
       formKind: form?.kind,
       formPublicId: form?.formId,
+      formInstantRegistration: form?.instantRegistration ?? false,
       formOncePerDevice: form?.oneResponsePerDevice ?? false,
       formAuthorName: form?.authorName,
       formEndDate: form?.endDate,

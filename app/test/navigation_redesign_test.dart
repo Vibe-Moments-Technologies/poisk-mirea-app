@@ -15,7 +15,7 @@ void main() {
     expect(normalizeDock(null), [
       AppPage.feed,
       AppPage.surveys,
-      AppPage.catalog,
+      AppPage.saved,
       AppPage.more,
     ]);
   });
@@ -74,13 +74,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Нижняя панель'));
     await tester.pumpAndSettle();
+    await tester.drag(find.text('В нижней панели'),const Offset(0,-360));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Добавить Поиск'));
+    await tester.pumpAndSettle();
     final reorder = tester.widget<ReorderableListView>(
       find.byType(ReorderableListView),
     );
-    reorder.onReorderItem!(0, 2);
+    reorder.onReorderItem!(2, 0);
     await tester.pumpAndSettle();
-    expect(c.read(dockProvider)[3], AppPage.catalog);
-    await tester.tap(find.byTooltip('Убрать Каталог'));
+    expect(c.read(dockProvider)[1], AppPage.catalog);
+    await tester.ensureVisible(find.byTooltip('Убрать Поиск'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Убрать Поиск'));
     await tester.pumpAndSettle();
     expect(c.read(dockProvider).length, 4);
     c.invalidate(dockProvider);
@@ -91,8 +97,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Другое')));
     await tester.pumpAndSettle();
-    expect(find.text('Каталог'), findsOneWidget);
-    await tester.tap(find.text('Каталог'));
+    expect(find.text('Поиск'), findsOneWidget);
+    await tester.tap(find.text('Поиск'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Назад'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -1,3 +1,7 @@
+import '../../core/widgets/post_card.dart';
+import '../../core/widgets/fact_chip.dart';
+import '../../core/widgets/campus.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +14,7 @@ import '../../core/widgets/glass_back_button.dart';
 import '../../core/widgets/markdown_body.dart';
 import '../../core/widgets/post_image.dart';
 import '../../data/app_http_client.dart';
+import '../../data/app_analytics.dart';
 import '../../data/catalogs.dart';
 import '../../data/models.dart';
 import '../../data/content_type.dart';
@@ -17,20 +22,6 @@ import '../../state/providers.dart';
 import '../form/form_screen.dart';
 import '../org/org_screen.dart';
 
-/// Экран деталей события.
-///
-/// Структура подчинена вопросу «пойду ли я и что для этого сделать»:
-///  1. обложка с закреплённой шапкой — «назад» и избранное всегда под рукой,
-///     шапка pinned, поэтому сохранить можно не листая обратно наверх;
-///  2. тип, срочность и заголовок — читается первым;
-///  3. организатор — кто стоит за предложением;
-///  4. кнопка отклика — сразу за организатором: кто предлагает, уже известно;
-///  5. панель «Ключевое» — когда, дедлайн, формат, кампус, аудитория.
-///     Раньше те же данные лежали разноцветными чипами вперемешку: тип,
-///     формат, дата и институт выглядели одинаково важными и их приходилось
-///     расшифровывать. Теперь у каждого факта есть подпись;
-///  6. описание и теги;
-///  7. счётчики — в конце: это справочная, а не решающая информация.
 class PostDetailScreen extends ConsumerStatefulWidget {
   const PostDetailScreen({super.key, required this.post});
 
@@ -45,6 +36,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   @override
   void initState() {
     super.initState();
+    AppAnalytics.event('content_opened', {'content_type': widget.post.type});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(metricsProvider).registerView(widget.post.id).then((counted) {
         if (counted && mounted) {
@@ -62,29 +54,33 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   Future<void> _toggleFavorite() async {
     HapticFeedback.mediumImpact();
-    final added = await ref
-        .read(favoritesProvider.notifier)
-        .toggle(widget.post.id);
-    ref.read(metricsProvider).registerFavorite(widget.post.id, added ? 1 : -1);
+    await toggleBookmark(ref, widget.post);
   }
 
   @override
   Widget build(BuildContext context) {
     final post = widget.post;
     final scheme = Theme.of(context).colorScheme;
+    final hasCover = post.photos.isNotEmpty;
     final favorites = ref.watch(favoritesProvider);
     final isFav = favorites.contains(post.id);
     final link = post.externalLink?.trim() ?? '';
     final form = post.form;
-    final isSurvey = post.type == 'survey';
+    final isSurvey = post.type == 'survey' || form?.isSurveyKind == true;
     // Анкета приоритетнее внешней ссылки: опросник в приложении
     // открывает прямой канал отклика (ответ летит в БД), а ссылка —
     // браузер с чужой регистрацией.
     // Опрос — карточка вуза с анкетой внутри: кнопка зовёт «Пройти опрос»,
     // внешняя ссылка ему не нужна.
-    // Заполненная анкета блокируется повторно: история на устройстве
-    // знает, что уже отправлено, и кнопка сразу показывает это.
-    final filledForm = form != null && ref.watch(hasSubmittedProvider(post.id));
+    final submission = form == null
+        ? null
+        : ref
+              .watch(formSubmissionsProvider)
+              .where(
+                (s) => s.formId == form.id && (isSurvey || s.postId == post.id),
+              )
+              .firstOrNull;
+    final filledForm = submission != null;
     // «Открывал, но не отправил» — подсказка ТОЛЬКО у кнопки анкеты.
     // На карточке ленты эту надпись убрали: она выглядела как системный
     // мусор, налепленный поверх срочности (жалоба с устройства).
@@ -100,79 +96,158 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               ? 'Опрос завершён'
               : (filledForm ? 'Опрос пройден' : 'Пройти опрос'))
         : (formFinished
-              ? 'Опрос завершён'
-              : (filledForm ? 'Анкета заполнена' : 'Заполнить анкету'));
+              ? 'Приём заявок закрыт'
+              : (filledForm
+                    ? (submission.registered
+                          ? 'Вы зарегистрированы'
+                          : 'Заявка отправлена')
+                    : form?.instantRegistration == true
+                    ? 'Зарегистрироваться'
+                    : 'Подать заявку'));
     final pad = AppInsets.horizontal(MediaQuery.sizeOf(context).width);
 
+    final type = contentTypeTitle(
+      ref.watch(contentTypesProvider).value ?? fallbackContentTypes(),
+      post.type,
+    );
+    final urgent = urgencyLabel(post.deadline);
+    final past = pastLabel(post.endDate);
+    final hasAction = form != null || link.isNotEmpty;
     return Scaffold(
-      body: Stack(
-        children: [
-          CustomScrollView(
-            slivers: [
-              // Обложка/слайдер — ОБЫЧНЫЙ sliver, не flexibleSpace:
-              // FlexibleSpaceBar оборачивает background и не пропускает
-              // горизонтальные жесты к PageView (галерея «не листалась»).
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 240,
-                  width: double.infinity,
-                  child: Stack(
-                    fit: StackFit.expand,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            pad,
+            6,
+            pad,
+            hasAction ? 24 : AppInsets.screenBottom(context),
+          ),
+          children: [
+            Row(
+              children: [
+                const GlassBackButton(),
+                Expanded(
+                  child: Text(
+                    type,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                GlassIconButton(
+                  icon: isFav
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_outline_rounded,
+                  color: isFav ? scheme.primary : scheme.onSurface,
+                  tooltip: isFav ? 'Убрать из закладок' : 'В закладки',
+                  onTap: _toggleFavorite,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (hasCover) ...[_Cover(post: post), const SizedBox(height: 18)],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _Cover(post: post),
-                      // Шапка поверх обложки: стекло без flexibleSpace, кнопки
-                      // всегда вверху, обложка прокручивается ПОД ними.
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: MediaQuery.viewPaddingOf(context).top + 8,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: pad),
-                          child: Row(
-                            children: [
-                              const GlassBackButton(),
-                              const Spacer(),
-                              GlassIconButton(
-                                icon: isFav
-                                    ? Icons.star_rounded
-                                    : Icons.star_border_rounded,
-                                color: isFav
-                                    ? scheme.primary
-                                    : scheme.onSurface,
-                                tooltip: isFav
-                                    ? 'Убрать из избранного'
-                                    : 'В избранное',
-                                onTap: _toggleFavorite,
-                              ),
-                            ],
-                          ),
+                      Text(
+                        post.title,
+                        style: AppText.largeTitle.copyWith(
+                          fontSize: 27,
+                          letterSpacing: -.95,
+                          height: 1.12,
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (Catalogs.formats[post.format] case final format?)
+                            FactChip(
+                              format,
+                              icon: switch (post.format) {
+                                'online' => Icons.videocam_outlined,
+                                'hybrid' => Icons.sync_alt_rounded,
+                                _ => Icons.location_city_outlined,
+                              },
+                              color: scheme.primary,
+                            ),
+                          if (past != null)
+                            FactChip(past, icon: Icons.archive_outlined)
+                          else if (urgent != null)
+                            FactChip(
+                              urgent,
+                              icon: Icons.bolt_rounded,
+                              color: AppColors.warning,
+                            ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  pad,
-                  20,
-                  pad,
-                  AppInsets.screenBottom(context),
-                ),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    _MetaRow(post: post),
-                    const SizedBox(height: 12),
-                    Text(
-                      post.title,
-                      style: AppText.largeTitle.copyWith(fontSize: 26),
+                if (!hasCover) ...[
+                  const SizedBox(width: 12),
+                  PostCover(post: post, size: 80),
+                ],
+              ],
+            ),
+            _FactsPanel(post: post),
+            if (post.description.trim().isNotEmpty) ...[
+              const SizedBox(height: 26),
+              const _SectionTitle('Описание'),
+              const SizedBox(height: 10),
+              _Description(text: post.description),
+            ],
+            const SizedBox(height: 22),
+            _Organizer(post: post),
+            if (post.tags.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              const _SectionTitle('Теги'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final t in post.tags)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        '#$t',
+                        style: AppText.footnote.copyWith(color: scheme.primary),
+                      ),
                     ),
-                    const SizedBox(height: 18),
-                    _Organizer(post: post),
-                    // Действие сразу после организатора: к этому моменту студент
-                    // уже знает, кто предлагает, — и может откликнуться, не
-                    // листая описание. Анкета (если привязана) открывается
-                    // вместо внешней ссылки.
+                ],
+              ),
+            ],
+
+            const SizedBox(height: 20),
+            _Stats(post: post),
+          ],
+        ),
+      ),
+      bottomNavigationBar: !hasAction
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(pad, 10, pad, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     if (form != null)
                       _ApplyButton(
                         label: applyLabel,
@@ -196,6 +271,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                                   form: form,
                                   postId: post.id,
                                   postTitle: post.title,
+                                  event: post,
                                 ),
                               ),
                             );
@@ -206,7 +282,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                       )
                     else if (link.isNotEmpty)
                       _ApplyButton(
-                        label: 'Перейти к регистрации',
+                        label: post.isCareer
+                            ? 'Откликнуться на сайте'
+                            : 'Перейти к регистрации',
                         onTap: () => _launchLink(link),
                       ),
                     if (formOpened)
@@ -219,353 +297,165 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                           ),
                         ),
                       ),
-                    _FactsPanel(post: post),
-                    if (post.description.trim().isNotEmpty) ...[
-                      const SizedBox(height: 26),
-                      const _SectionTitle('Описание'),
-                      const SizedBox(height: 10),
-                      _Description(text: post.description),
-                    ],
-                    if (post.tags.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      const _SectionTitle('Теги'),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final t in post.tags)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.primary.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.pill,
-                                ),
-                              ),
-                              child: Text(
-                                '#$t',
-                                style: AppText.footnote.copyWith(
-                                  color: scheme.primary,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ]),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ],
-      ),
+            ),
     );
   }
 }
 
-/// Обложка с затемнением под кнопки шапки.
-///
-/// Если у поста есть галерея — свайп-слайдер: обложка первым слайдом,
-/// дальше файлы gallery. Одна картинка (или пустая галерея) — просто
-/// обложка, без точек и свайпа.
 class _Cover extends StatefulWidget {
   const _Cover({required this.post});
   final Post post;
-
   @override
   State<_Cover> createState() => _CoverState();
 }
 
 class _CoverState extends State<_Cover> {
-  PageController? _controller;
-
+  final _controller = PageController();
+  int _index = 0;
   @override
   void dispose() {
-    _controller?.dispose();
+    _controller.dispose();
     super.dispose();
+  }
+
+  void _expand(String url) {
+    showDialog<void>(
+      context: context,
+      useSafeArea: false,
+      builder: (context) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            InteractiveViewer(
+              maxScale: 6,
+              child: AppNetworkImage(
+                url: url,
+                fit: BoxFit.contain,
+                placeholder: const Center(child: CircularProgressIndicator()),
+                errorWidget: const Center(
+                  child: Text(
+                    'Не удалось загрузить фото',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 12,
+              child: SafeArea(
+                child: GlassIconButton(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Закрыть фото',
+                  onTap: () => Navigator.pop(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final post = widget.post;
-    final urls = post.galleryUrls;
-
-    // Одна или ноль картинок — прежняя обложка: фото → буквенная заглушка.
-    if (urls.length <= 1) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          PostCover(
-            post: post,
-            size: null,
-            borderRadius: BorderRadius.zero,
-            letter: true,
-          ),
-          const _CoverShade(),
-        ],
-      );
-    }
-
-    _controller ??= PageController();
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        PageView.builder(
-          controller: _controller,
-          itemCount: urls.length,
-          itemBuilder: (_, i) => AppNetworkImage(
-            url: urls[i],
-            fit: BoxFit.cover,
-            placeholder: PostCover(
-              post: post,
-              size: null,
-              borderRadius: BorderRadius.zero,
-              letter: true,
-            ),
-            errorWidget: PostCover(
-              post: post,
-              size: null,
-              borderRadius: BorderRadius.zero,
-              letter: true,
-            ),
-          ),
-        ),
-        // Затемнение поверх слайдера, но НЕ мешает свайпу: DecoratedBox
-        // без IgnorePointer ловил бы тапы/драги на весь размер и жест
-        // не доходил до PageView («галерея не листалась»).
-        const IgnorePointer(child: _CoverShade()),
-        // Точки-индикаторы поверх затемнения: видны и на светлом слайде.
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 12,
-          child: AnimatedBuilder(
-            animation: _controller!,
-            builder: (_, _) {
-              final page = _controller!.page?.round() ?? 0;
-              return IgnorePointer(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < urls.length; i++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        width: i == page ? 18 : 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: i == page ? Colors.white : Colors.white54,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                  ],
+    final urls = widget.post.photos;
+    final fallback = ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: campusArt(artFor(widget.post)),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              controller: _controller,
+              itemCount: urls.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (context, i) => Semantics(
+                button: true,
+                label: 'Открыть фото ${i + 1} из ${urls.length}',
+                child: GestureDetector(
+                  onTap: () => _expand(urls[i]),
+                  child: AppNetworkImage(
+                    url: urls[i],
+                    fit: BoxFit.cover,
+                    placeholder: fallback,
+                    errorWidget: fallback,
+                  ),
                 ),
-              );
-            },
-          ),
+              ),
+            ),
+            Positioned(
+              right: 12,
+              bottom: 12,
+              child: IgnorePointer(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    children: [
+                      if (urls.length > 1)
+                        Text(
+                          '${_index + 1} / ${urls.length}  ',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      const Icon(
+                        Icons.open_in_full_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
-/// Затемнение обложки под кнопки шапки.
-class _CoverShade extends StatelessWidget {
-  const _CoverShade();
-
-  @override
-  Widget build(BuildContext context) => const DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0x66000000), Color(0x11000000)],
-      ),
-    ),
-  );
-}
-
-/// Строка над заголовком: тип предложения и срочность.
-/// Широкая мета-строка: тип · формат · просмотры · избранное · анкеты.
-///
-/// Всё мелкими значками со значением в один ряд (переносится на вторую
-/// строку на узких экранах) — читается как «паспорт» карточки,
-/// не перегружая верх (запрос: чипы наверху, статистика — сюда же).
-class _MetaRow extends ConsumerWidget {
-  const _MetaRow({required this.post});
+class _Stats extends ConsumerWidget {
+  const _Stats({required this.post});
   final Post post;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = Theme.of(context).colorScheme;
-    final brightness = Theme.of(context).brightness;
-    final urgent = urgencyLabel(post.endDate);
-    final past = pastLabel(post.endDate);
-    // Счётчики — из ленты: там мгновенно отражаются изменения.
     final live = ref
         .watch(feedProvider)
         .posts
         .firstWhere((p) => p.id == post.id, orElse: () => post);
-
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: scheme.primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: AppColors.forPostType(post.type, brightness),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                contentTypeTitle(
-                  ref.watch(contentTypesProvider).value ??
-                      fallbackContentTypes(),
-                  post.type,
-                ).toUpperCase(),
-                style: AppText.caption.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                ),
-              ),
-            ],
-          ),
+        FactChip('${live.viewsCount}', icon: Icons.visibility_outlined),
+        FactChip(
+          '${live.favoritesCount}',
+          icon: Icons.bookmark_outline_rounded,
         ),
-        if (Catalogs.formats[post.format] != null)
-          _Pill(
-            icon: _formatIcon(post.format),
-            text: Catalogs.formats[post.format]!,
-            // Формат — своим цветом: онлайн/гибрид/офлайн различимы
-            // до чтения, как тип поста своей точкой.
-            color: _formatColor(post.format, context),
-          ),
-        // Срочность — только при близком дедлайне; завершившееся —
-        // спокойная серая плашка.
-        if (urgent != null)
-          _Pill(
-            icon: Icons.bolt_rounded,
-            text: urgent,
-            color: AppColors.warning,
-          )
-        else if (past != null)
-          _Pill(
-            icon: Icons.archive_rounded,
-            text: past,
-            color: AppColors.secondaryLight,
-          ),
-        _CountPill(icon: Icons.visibility_rounded, value: live.viewsCount),
-        _CountPill(icon: Icons.star_rounded, value: live.favoritesCount),
       ],
-    );
-  }
-
-  IconData _formatIcon(String format) => switch (format) {
-    'online' => Icons.videocam_rounded,
-    'hybrid' => Icons.sync_alt_rounded,
-    _ => Icons.location_city_rounded,
-  };
-
-  /// Цвет чипа формата: онлайн — зелёный (участие откуда угодно),
-  /// гибрид — оранжевый (внимание: время и место), офлайн — синий
-  /// (акцент приложения: «приехать нужно»).
-  Color _formatColor(String format, BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return switch (format) {
-      'online' => AppColors.success,
-      'hybrid' => AppColors.warning,
-      _ => dark ? AppColors.accentDark : AppColors.accent,
-    };
-  }
-}
-
-/// Значок-счётчик: просмотры, избранное — с числом.
-class _CountPill extends StatelessWidget {
-  const _CountPill({required this.icon, required this.value});
-  final IconData icon;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = AppColors.secondaryLight;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: muted.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: muted),
-          const SizedBox(width: 5),
-          Text(
-            '$value',
-            style: AppText.caption.copyWith(
-              color: muted,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.text, required this.color});
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 5),
-        Text(
-          text,
-          style: AppText.caption.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Панель информации о событии.
-///
-/// Два смысловых блока дат (запрос): «Приём заявок до» (end_date —
-/// дедлайн регистрации/анкеты) и «Проведение» (start_date, с диапазоном
-/// нескольких дней). Формат НЕ дублируем — он в мета-строке чипов
-/// сверху. Остальное: кампус, для кого, направления.
 class _FactsPanel extends StatelessWidget {
   const _FactsPanel({required this.post});
   final Post post;
@@ -574,16 +464,14 @@ class _FactsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final range = dateRange(post.startDate, post.endDate);
     final rows = <_Fact>[
-      // «Приём заявок/регистрации до» — end_date в роли дедлайна:
-      // для мероприятий это край подачи, для вакансий — край отклика.
-      if (post.endDate != null)
+      if (post.deadline != null)
         _Fact(
           Icons.hourglass_bottom_rounded,
           'Приём заявок до',
-          dateWithTime(post.endDate!),
+          dateWithTime(post.deadline!),
         ),
       // «Проведение» — период самого события (может быть несколько дней).
-      if (post.startDate != null)
+      if (!post.isCareer && post.startDate != null)
         _Fact(
           Icons.event_rounded,
           'Проведение',
@@ -607,12 +495,11 @@ class _FactsPanel extends StatelessWidget {
     if (rows.isEmpty) return const SizedBox.shrink();
 
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
+      padding: const EdgeInsets.only(top: 18),
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: AppColors.separator(context)),
         ),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
         child: Column(
@@ -646,7 +533,7 @@ class _Fact extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, size: 18, color: scheme.primary),
+            child: Icon(icon, size: 22, color: scheme.primary),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -656,7 +543,7 @@ class _Fact extends StatelessWidget {
                 Text(
                   label.toUpperCase(),
                   style: AppText.caption.copyWith(
-                    color: AppColors.secondaryLight,
+                    color: scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.4,
                   ),
@@ -678,8 +565,12 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: AppText.section.copyWith(color: AppColors.secondaryLight),
+    text,
+    style: const TextStyle(
+      fontSize: 19,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -.6,
+    ),
   );
 }
 
@@ -801,19 +692,20 @@ class _ApplyButton extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 18),
-    child: SizedBox(
-      width: double.infinity,
-      child: FilledButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 20),
-        label: Text(label),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-          ),
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: FilledButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 20),
+      label: Text(
+        label,
+        style: const TextStyle(fontFamily: 'Onest'),
+        textAlign: TextAlign.center,
+      ),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.field),
         ),
       ),
     ),

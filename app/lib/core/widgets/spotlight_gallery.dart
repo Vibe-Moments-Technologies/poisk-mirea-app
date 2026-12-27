@@ -1,3 +1,5 @@
+import 'campus.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -54,7 +56,7 @@ class _SpotlightGalleryState extends ConsumerState<SpotlightGallery>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _startPage = 60000;
   late final _controller = PageController(
-    viewportFraction: .9,
+    viewportFraction: 1,
     initialPage: _startPage,
   );
   late final _progress = AnimationController(
@@ -152,7 +154,7 @@ class _SpotlightGalleryState extends ConsumerState<SpotlightGallery>
         _sync();
       },
       child: SizedBox(
-        height: 164,
+        height: 192,
         child: NotificationListener<ScrollNotification>(
           onNotification: (notification) {
             if (notification is ScrollEndNotification) _sync();
@@ -166,7 +168,7 @@ class _SpotlightGalleryState extends ConsumerState<SpotlightGallery>
               _sync();
             },
             itemBuilder: (_, i) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 0),
               child: _Card(
                 banner:
                     widget.banners[spotlightIndex(i, widget.banners.length)],
@@ -260,14 +262,17 @@ class _Card extends StatelessWidget {
                 Positioned(
                   left: 14,
                   right: hasLink ? 54 : 14,
-                  bottom: 14,
+                  bottom: 20,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         banner.title,
-                        style: AppText.cardTitle.copyWith(color: Colors.white),
+                        style: AppText.title.copyWith(
+                          color: Colors.white,
+                          height: 1.1,
+                        ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -361,16 +366,7 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final place = ColoredBox(
-      color: AppColors.placeholder(Theme.of(context).brightness),
-      child: Center(
-        child: Icon(
-          Icons.campaign_rounded,
-          size: 30,
-          color: AppColors.secondaryLight,
-        ),
-      ),
-    );
+    final place = campusArt('fest', fit: BoxFit.cover);
 
     final url = banner.imageUrl;
     if (url == null || url.isEmpty) return place;

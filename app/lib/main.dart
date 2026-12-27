@@ -4,10 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/dock_visibility.dart';
 import 'core/theme/app_theme.dart';
+import 'data/app_analytics.dart';
 import 'data/crash_reporting.dart';
 import 'data/metrics.dart';
 import 'screens/root_shell.dart';
-import 'state/providers.dart';Future<void> main() async {
+import 'state/providers.dart';
+
+Future<void> main() async {
   // release-сборка не показывает ни красного экрана, ни сообщений: при сбое
   // пользователь видит однотонную заливку, и на устройстве не остаётся
   // следов. Мы уже дважды искали причину вслепую — поэтому здесь сразу
@@ -24,6 +27,7 @@ import 'state/providers.dart';Future<void> main() async {
         stack: details.stack?.toString(),
       );
 
+  await AppAnalytics.initialize();
   await CrashReporting.run(_start);
 }
 

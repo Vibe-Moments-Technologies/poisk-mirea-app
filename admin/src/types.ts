@@ -98,6 +98,7 @@ export interface Form {
   success_text: string;
   is_active: boolean;
   one_response_per_device?: boolean;
+  instant_registration?: boolean;
   /** survey | anon_survey | application; пусто = application (легаси) */
   kind?: string;
   /** Выбранные поля профиля студента: fio, group, institute, department, course */
@@ -119,6 +120,8 @@ export interface Form {
 }
 
 export interface FormResponse {
+  purpose?: 'application' | 'survey' | 'unknown';
+  registered?: boolean;
   id: string;
   form: string;
   post: string;

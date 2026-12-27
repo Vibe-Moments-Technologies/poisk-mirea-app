@@ -60,4 +60,37 @@ function answers(raw, kind, rawAnswers) {
   });
   if (Object.keys(data).some(k => !allowed[k])) throw Error('Ответ содержит неизвестный вопрос.');
 }
-module.exports = {definition, answers};
+function purpose(kind, instant) {
+  if (kind === 'application' || !kind) return 'application';
+  if (kind !== 'survey' && kind !== 'anon_survey') throw Error('Неизвестный тип формы.');
+  if (instant) throw Error('Автоматическая регистрация недоступна для опросов.');
+  return 'survey';
+}
+
+function checkLink(form, post, section) {
+  const target = purpose(form.kind, form.instant_registration);
+  if (post) {
+    if (post.form !== form.id || (section === 'surveys') !== (target === 'survey')) {
+      throw Error('Форма не соответствует публикации.');
+    }
+    if (form.instant_registration && section !== 'events') {
+      throw Error('Для вакансий и стажировок выберите заявку без автоматической регистрации.');
+    }
+  } else if (target !== 'survey') {
+    throw Error('Откройте заявку из карточки публикации.');
+  }
+  return target;
+}
+
+function sectionOf(app, post) {
+  if (!post) return '';
+  return app.findFirstRecordByFilter('content_types','code = {:code}',{code:post.type}).getString('section');
+}
+
+function checkPost(e) {
+  const post = e.record.publicExport();
+  if (!post.form) return;
+  checkLink(e.app.findRecordById('forms', post.form).publicExport(), post, sectionOf(e.app,post));
+}
+
+module.exports = {definition, answers, purpose, checkLink, checkPost, sectionOf};

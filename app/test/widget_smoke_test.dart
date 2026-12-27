@@ -42,8 +42,6 @@ Future<ProviderContainer> container({
 }) async {
   SharedPreferences.setMockInitialValues({});
   final store = await LocalStore.open();
-  // Exercise a customized dock with Saved pinned; default order has its own test.
-  await store.saveDockPages(['feed', 'catalog', 'surveys', 'saved', 'more']);
   if (profile != null) await store.saveProfile(profile);
   if (cache != null) await store.saveFeedCache(cache);
 
@@ -360,7 +358,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.widgets_outlined).last);
+      await tester.tap(find.text('Другое').last);
       await tester.pumpAndSettle();
 
       expect(find.text('Другое'), findsWidgets);
@@ -682,19 +680,19 @@ void main() {
   });
 
   group('Лента', () {
-    testWidgets('лента без переключателей, каталог и опросы в доке', (tester) async {
+    testWidgets('лента без переключателей, поиск из ленты и опросы в доке', (tester) async {
       final c = await container(profile: const StudentProfile(completed: true), cache: [samplePost()]);
       addTearDown(c.dispose);
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pumpAndSettle();
-      expect(find.text('Для вас'), findsNothing);
+      expect(find.text('Для вас'), findsOneWidget);
       expect(find.text('Жизнь ИКБ'), findsNothing);
-      expect(find.byTooltip('Фильтры'), findsNothing);
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations.length, 5);
-      await tester.tap(find.text('Каталог'));
+      expect(find.text('Фильтры'), findsNothing);
+      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations.length, 4);
+      await tester.tap(find.text('Все предложения'));
       await tester.pumpAndSettle();
       expect(find.byType(CatalogScreen), findsOneWidget);
-      expect(find.byType(TextField), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
       expect(tester.testTextInput.isVisible, isFalse);
       expect(frameworkErrors, isEmpty);
     });
@@ -807,8 +805,9 @@ void main() {
       await tester.tap(find.text('Опросы'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Закрытый опрос'));
-      await tester.drag(find.text('Закрытый опрос'), const Offset(0, -180));
+      await tester.drag(find.text('Анонимный опрос'), const Offset(0, -180));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Закрытый опрос'));
       await tester.tap(find.text('Закрытый опрос'));
       await tester.pumpAndSettle();
 
@@ -817,7 +816,7 @@ void main() {
       expect(find.textContaining('Победила столовая №2'), findsOneWidget);
       expect(find.text('Вопрос закрытого опроса'), findsNothing);
       // Ответы не принимаются: кнопки отправки нет.
-      expect(find.text('Отправить анкету'), findsNothing);
+      expect(find.text('Отправить ответы'), findsNothing);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
@@ -1010,7 +1009,7 @@ void main() {
         await tester.pumpWidget(wrap(c,const RootShell(),platform:platform));await tester.pumpAndSettle();
         final bar=find.byType(NavigationBar);
         expect(tester.getRect(bar).width,390);
-        for(final label in ['Каталог','Опросы','Сохранено','Другое','Лента']) {
+        for(final label in ['Опросы','Моё','Другое','Лента']) {
           final target=find.descendant(of:bar,matching:find.text(label));
           expect(target,findsOneWidget);
           expect(tester.getRect(target).bottom,lessThanOrEqualTo(810));
@@ -1224,9 +1223,9 @@ void main() {
 
       // Форма приоритетнее ссылки: кнопка открывает анкету.
       expect(find.text('Перейти к регистрации'), findsNothing);
-      expect(find.text('Заполнить анкету'), findsOneWidget);
+      expect(find.text('Подать заявку'), findsOneWidget);
 
-      await tester.tap(find.text('Заполнить анкету'));
+      await tester.tap(find.text('Подать заявку'));
       await tester.pumpAndSettle();
 
       // Анкета в стиле приложения: шапка с названием, вопрос с полем,
@@ -1234,7 +1233,7 @@ void main() {
       expect(find.text('Анкета стажёра'), findsOneWidget);
       expect(find.text('Как вас зовут?'), findsOneWidget);
       expect(find.text('Уже прошли: 7'), findsOneWidget);
-      expect(find.text('Отправить анкету'), findsOneWidget);
+      expect(find.text('Отправить заявку'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
@@ -1324,7 +1323,7 @@ void main() {
 
       await tester.tap(find.text('Мероприятие с анкетой'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Заполнить анкету'));
+      await tester.tap(find.text('Подать заявку'));
       await tester.pumpAndSettle();
 
       // Student-блок: поля с подписями, ФИО и группа подставлены из
@@ -1383,8 +1382,8 @@ void main() {
       expect(find.text('Спасибо за участие!'), findsOneWidget);
       // Заметка — без поля ввода (легаси-заметки без answerFormat — тоже).
       expect(find.byType(TextField), findsNothing);
-      // Последняя страница — кнопка «Отправить анкету».
-      expect(find.text('Отправить анкету'), findsOneWidget);
+      // Последняя страница — кнопка «Отправить заявку».
+      expect(find.text('Отправить заявку'), findsOneWidget);
       expect(find.text('Далее'), findsNothing);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
@@ -1426,7 +1425,7 @@ void main() {
 
       await tester.tap(find.text('Событие с датой'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Заполнить анкету'));
+      await tester.tap(find.text('Подать заявку'));
       await tester.pumpAndSettle();
 
       // Поле-кнопка даты: тап открывает пикер БЕЗ исключения.
@@ -1498,7 +1497,7 @@ void main() {
 
       await tester.tap(find.text('Событие с лимитами'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Заполнить анкету'));
+      await tester.tap(find.text('Подать заявку'));
       await tester.pumpAndSettle();
 
       // Student: институт — ВЫПАДАЮЩИЙ список (не текстовое поле), пункты
@@ -1546,7 +1545,7 @@ void main() {
       await tester.pump();
       final sendBtn = tester.widget<FilledButton>(
         find.ancestor(
-          of: find.text('Отправить анкету'),
+          of: find.text('Отправить заявку'),
           matching: find.byType(FilledButton),
         ),
       );
@@ -1557,7 +1556,7 @@ void main() {
       await tester.pump();
       final sendBtn2 = tester.widget<FilledButton>(
         find.ancestor(
-          of: find.text('Отправить анкету'),
+          of: find.text('Отправить заявку'),
           matching: find.byType(FilledButton),
         ),
       );
@@ -1620,7 +1619,7 @@ void main() {
 
       await tester.tap(find.text('Мероприятие с анкетой'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Заполнить анкету'));
+      await tester.tap(find.text('Подать заявку'));
       await tester.pumpAndSettle();
 
       // Шаг fio изъят: анкета сразу показывает вопрос про группу.
@@ -1631,11 +1630,11 @@ void main() {
       // Заполняем группу руками и отправляем.
       await tester.enterText(find.byType(TextField).last, 'ИКБО-01-24');
       await tester.pump();
-      await tester.ensureVisible(find.text('Отправить анкету'));
-      await tester.tap(find.text('Отправить анкету'));
+      await tester.ensureVisible(find.text('Отправить заявку'));
+      await tester.tap(find.text('Отправить заявку'));
       for (var i = 0; i < 30; i++) {
         await tester.pump(const Duration(milliseconds: 100));
-        if (find.text('Анкета отправлена').evaluate().isNotEmpty) break;
+        if (find.text('Заявка отправлена').evaluate().isNotEmpty) break;
       }
 
       // Группа запомнилась в профиле: следующая анкета не спросит её.
@@ -1644,7 +1643,7 @@ void main() {
       expect(profile.fullName, 'Иванов Иван Иванович');
 
       // Экран подтверждения: анкета отправлена + кнопка возврата.
-      expect(find.text('Анкета отправлена'), findsOneWidget);
+      expect(find.text('Заявка отправлена'), findsOneWidget);
       expect(find.text('Вернуться к карточке'), findsOneWidget);
 
       // История: анкета записана с ФИО и группой в ответах.
@@ -1707,20 +1706,10 @@ void main() {
       await tester.tap(find.text('Мероприятие заполнено'));
       await tester.pumpAndSettle();
 
-      // Метка «Анкета заполнена» осталась у кнопки в деталях.
-      expect(find.text('Анкета заполнена'), findsOneWidget);
+      // Метка «Заявка отправлена» осталась у кнопки в деталях.
+      expect(find.text('Заявка отправлена'), findsOneWidget);
       // Повторное прохождение не запрещено: можно открыть анкету.
-      final action = find.text('Заполнить анкету');
-      if (action.evaluate().isEmpty) {
-        // fallback labels
-        expect(find.textContaining('Анкет'), findsWidgets);
-      }
-      await tester.ensureVisible(find.text('Заполнить анкету').evaluate().isNotEmpty
-          ? find.text('Заполнить анкету')
-          : find.byType(FilledButton).first);
-      await tester.tap(find.text('Заполнить анкету').evaluate().isNotEmpty
-          ? find.text('Заполнить анкету')
-          : find.byType(FilledButton).first);
+      await tester.tap(find.text('Заявка отправлена'));
       await tester.pumpAndSettle();
       expect(find.text('Вопрос?'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
@@ -1788,7 +1777,7 @@ void main() {
       expect(find.text('Всё ли вам нравится?'), findsOneWidget);
       expect(find.text('Да'), findsOneWidget);
       expect(find.text('Нет'), findsOneWidget);
-      expect(find.text('Отправить анкету'), findsOneWidget);
+      expect(find.text('Отправить ответы'), findsOneWidget);
 
       // Выбор варианта: плитка выделяется, не «сливается».
       await tester.tap(find.text('Да'));
@@ -1820,20 +1809,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Хакатон осенью'), findsOneWidget);
-      // Тип — подписью, организация — отдельной строкой.
-      expect(find.text('Мероприятие'), findsOneWidget);
       expect(find.text('Карьерный центр'), findsOneWidget);
-      // Короткие факты: формат и кампус видны прямо в ленте.
-      expect(find.text('Офлайн'), findsOneWidget);
       expect(find.text('Вернадского, 78'), findsOneWidget);
-      // Дедлайн близко — плашка срочности с числом и правильной формой.
-      // Срочность — компактно «Nd Nh»; слово «Осталось» больше не пишем:
-      // длинная подпись не влезала в верхний ряд карточки.
-      expect(find.textContaining('3д'), findsOneWidget);
-      expect(find.textContaining('Осталось'), findsNothing);
-      // Кнопки избранного в карточке намеренно нет: сохранение живёт
-      // в закреплённой шапке деталей, а в списке избранного — свайп.
-      expect(find.byTooltip('В избранное'), findsNothing);
+      // Конец события сам по себе не является сроком регистрации.
+      expect(find.byIcon(Icons.bolt_rounded), findsNothing);
+      await tester.tap(find.byTooltip('В закладки'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Убрать из закладок'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
@@ -1869,8 +1851,6 @@ void main() {
       await tester.tap(find.text('Пост с галереей'));
       await tester.pumpAndSettle();
 
-      // Детали: author_name в карточке организатора.
-      expect(find.text('Учебный отдел'), findsOneWidget);
 
       // Слайдер: PageView построен (картинки в тестах не грузятся —
       // слайды показывают заглушки, сам свайп-контейнер на месте).
@@ -1887,6 +1867,15 @@ void main() {
           .controller
           ?.page;
       expect(page, 1.0, reason: 'свайп должен перелистывать слайдер');
+      await tester.tap(pv);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('Закрыть фото'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<PageView>(pv).controller?.page, 1.0);
+      await tester.scrollUntilVisible(find.text('Учебный отдел'), 200,
+          scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+      expect(find.text('Учебный отдел'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
@@ -1951,7 +1940,7 @@ void main() {
       // Подписи фактов (рендерятся капсом) — новое разделение дат:
       // «Приём заявок до» (дедлайн) и «Проведение» (период события).
       // Формата тут НЕТ: он в мета-строке чипов сверху.
-      expect(find.text('ПРИЁМ ЗАЯВОК ДО'), findsOneWidget);
+      expect(find.text('ПРИЁМ ЗАЯВОК ДО'), findsNothing);
       expect(find.text('ПРОВЕДЕНИЕ'), findsOneWidget);
       expect(find.text('ФОРМАТ'), findsNothing);
       expect(find.text('КАМПУС'), findsOneWidget);
@@ -2073,7 +2062,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.bookmark_border).last);
+      await tester.tap(find.text('Моё').last);
       await tester.pumpAndSettle();
 
       // Карточка на месте и выглядит как любая другая: приоритет на ней
@@ -2100,7 +2089,7 @@ void main() {
 
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.bookmark_border).last);
+      await tester.tap(find.text('Моё').last);
       await tester.pumpAndSettle();
 
       // На избранном нет свайпа-обновления. Проверяем ВНУТРИ вкладки:
@@ -2157,7 +2146,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isFalse);
-      await tester.tap(find.byTooltip('Поиск в каталоге'));
+      await tester.tap(find.byTooltip('Поиск'));
       await tester.pumpAndSettle();
       expect(find.byType(CatalogScreen), findsOneWidget);
       expect(tester.testTextInput.isVisible, isTrue);
@@ -2170,8 +2159,9 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 350));
       expect(tester.testTextInput.isVisible, isFalse);
-      await tester.tap(find.byTooltip('Закрыть поиск'));
+      await tester.tap(find.byTooltip('Очистить поиск'));
       await tester.pump(const Duration(milliseconds: 220));
+      await tester.scrollUntilVisible(find.text('Осенняя ярмарка вакансий'),200,scrollable:find.byType(Scrollable).first);
       expect(find.text('Осенняя ярмарка вакансий'), findsOneWidget);
       expect(frameworkErrors, isEmpty);
     });
@@ -2230,24 +2220,24 @@ void main() {
       addTearDown(c.dispose);
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Каталог'));
+      await tester.tap(find.text('Все предложения'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Фильтры'));
+      await tester.tap(find.text('Фильтры'));
       await tester.pumpAndSettle();
       expect(find.byType(CatalogFiltersScreen), findsOneWidget);
       await tester.tap(find.widgetWithText(FilterChip, 'Вакансия'));
       await tester.tap(find.byTooltip('Назад'));
       await tester.pumpAndSettle();
-      expect(find.text('Фильтров: 1'), findsNothing);
-      await tester.tap(find.byTooltip('Фильтры'));
+      expect(find.text('Фильтров · 1'), findsNothing);
+      await tester.tap(find.text('Фильтры'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilterChip, 'Вакансия'));
       await tester.tap(find.textContaining('Показать:'));
       await tester.pumpAndSettle();
-      expect(find.text('Фильтров: 1'), findsOneWidget);
+      expect(find.text('Фильтров · 1'), findsOneWidget);
       await tester.tap(find.text('Сбросить'));
       await tester.pumpAndSettle();
-      expect(find.text('Фильтров: 1'), findsNothing);
+      expect(find.text('Фильтров · 1'), findsNothing);
       expect(frameworkErrors, isEmpty);
     });
   });
@@ -2265,9 +2255,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Док → «Сохранённое» → свитчер «Анкеты».
-      await tester.tap(find.byIcon(Icons.bookmark_border).last);
+      await tester.tap(find.text('Моё').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Анкеты'));
+      await tester.tap(find.textContaining('Все ·').first);
       await tester.pumpAndSettle();
 
       expect(find.text('Пока пусто'), findsOneWidget);
@@ -2307,15 +2297,15 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.bookmark_border).last);
+      await tester.tap(find.text('Моё').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Анкеты'));
+      await tester.tap(find.textContaining('Все ·').first);
       await tester.pumpAndSettle();
 
       // Карточка: заголовок поста, анкета и дата.
       expect(find.text('Стажировка в лаборатории ИИТ'), findsOneWidget);
       expect(
-        find.text('Анкета на стажировку · 03.11.2026 · 14:05'),
+        find.text('Заявка отправлена · 03.11.2026 · 14:05'),
         findsOneWidget,
       );
 
@@ -2347,7 +2337,7 @@ void main() {
       await tester.pumpWidget(wrap(c, const RootShell()));
       await tester.pump();
 
-      await tester.tap(find.byIcon(Icons.widgets_outlined).last);
+      await tester.tap(find.text('Другое').last);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Архив'));
@@ -2377,7 +2367,7 @@ void main() {
       expect(find.text('Осенняя ярмарка вакансий'), findsOneWidget);
 
       // Уходим в «Сервисы» → Архив.
-      await tester.tap(find.byIcon(Icons.widgets_outlined).last);
+      await tester.tap(find.text('Другое').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Архив'));
       await tester.pumpAndSettle();

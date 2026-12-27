@@ -56,7 +56,8 @@ class Metrics {
   /// повторение решает очередь здесь).
   Future<bool> _apply(PendingMetric m) => switch (m.kind) {
         'view' => _repo.incrementViews(m.postId, visitorId: _store.deviceId),
-        'favorite' => _repo.modifyFavorites(m.postId, m.delta),
+        'favorite' => _repo.modifyFavorites(m.postId, m.delta,
+            visitorId: _store.deviceId),
         _ => Future.value(true),
       };
 }

@@ -2,7 +2,7 @@ import { pb, pbList, fileUrl } from '../pb';
 import type { Post, FormResponse } from '../types';
 import { POST_TYPES, LEGACY_POST_TYPES, FORMATS, ORG_TYPES, CAMPUSES, INSTITUTES, DIRECTIONS } from '../catalogs';
 import { loadContentTypes } from '../content-types';
-import { esc, fmtDayHuman, stateBadge, postState, skeletonTable } from '../ui';
+import { esc, safeWebUrl, mdToHtml, fmtDayHuman, stateBadge, postState, skeletonTable } from '../ui';
 import { icon } from '../icons';
 import { confirmDialog, toast } from '../dialog';
 import { postAction, ACTION_CONFIRM, type PostAction } from './posts';
@@ -52,7 +52,8 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
             ? 'Отозван: его организация была удалена. Верните пост в черновики и привяжите другую организацию.'
             : 'Скрыт из приложения: черновик.';
   const author = org?.name ?? p.author_name ?? '—';
-  const cta = p.form ? 'Заполнить анкету' : p.external_link ? 'Открыть ссылку' : 'Подробнее';
+  const externalUrl = safeWebUrl(p.external_link);
+  const cta = p.form ? 'Заполнить анкету' : externalUrl ? 'Открыть ссылку' : 'Подробнее';
 
   el.innerHTML = `
     <div class="row-between">
@@ -84,7 +85,7 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
               <div class="pv-meta-line">${esc(author)}${p.is_featured ? ` · ${icon('star', 12)} приоритет` : ''}</div>
               <h3 class="pv-cardtitle">${esc(p.title)}</h3>
               ${p.start_date ? `<div class="pv-meta-line">${icon('calendar', 12)} ${fmtDayHuman(p.start_date)}${p.end_date ? ` — ${fmtDayHuman(p.end_date)}` : ''}</div>` : ''}
-              <div class="pv-desc">${p.description || '<p class="muted">Без описания</p>'}</div>
+              <div class="pv-desc">${p.description ? mdToHtml(p.description) : '<p class="muted">Без описания</p>'}</div>
               ${(p.tags ?? []).length ? `<div class="chips">${p.tags!.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
               <div class="pv-cta">${cta}</div>
             </div>
@@ -107,7 +108,7 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
           <dt>Тип</dt><dd>${esc(typeTitles[p.type] ?? p.type)} · ${esc(FORMATS[p.format] ?? p.format ?? '—')}</dd>
           <dt>Даты</dt><dd>${p.start_date ? `${fmtDayHuman(p.start_date)} — ${fmtDayHuman(p.end_date) || 'бессрочно'}` : '—'}</dd>
           <dt>Публикация</dt><dd>${p.published_at ? fmtDayHuman(p.published_at) : 'не публиковался'}</dd>
-          ${p.external_link ? `<dt>Ссылка</dt><dd><a href="${esc(p.external_link)}" target="_blank" rel="noopener">${esc(p.external_link)}</a></dd>` : ''}
+          ${externalUrl ? `<dt>Ссылка</dt><dd><a href="${esc(externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(externalUrl)}</a></dd>` : ''}
           ${p.form ? '<dt>Отклик</dt><dd>анкета в приложении</dd>' : ''}
           <dt>Кампусы</dt><dd>${esc(label(p.campuses, CAMPUSES))}</dd>
           <dt>Институты</dt><dd>${esc(label(p.institutes, INSTITUTES))}</dd>

@@ -13,41 +13,61 @@ const MUSTPW_KEY = 'pb_mustpw';
 
 export const pbBase = () => BASE;
 
+// PocketBase's bearer token must not survive a browser restart. Store all
+// console identity data in the tab session and migrate any older local copy.
+function sessionItem(key: string): string | null {
+  const active = sessionStorage.getItem(key);
+  const legacy = localStorage.getItem(key);
+  if (active !== null) {
+    if (legacy !== null) localStorage.removeItem(key);
+    return active;
+  }
+  if (legacy === null) return null;
+  sessionStorage.setItem(key, legacy);
+  localStorage.removeItem(key);
+  return legacy;
+}
+
 export function pbToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return sessionItem(TOKEN_KEY);
 }
 export function pbEmail(): string | null {
-  return localStorage.getItem(EMAIL_KEY);
+  return sessionItem(EMAIL_KEY);
 }
 /** 'super' — суперпользователь, иначе роль из users. */
 export function pbRole(): string {
-  return localStorage.getItem(ROLE_KEY) ?? 'super';
+  return sessionItem(ROLE_KEY) ?? 'super';
 }
 export function pbUid(): string {
-  return localStorage.getItem(UID_KEY) ?? '';
+  return sessionItem(UID_KEY) ?? '';
 }
 /** Организация сотрудника (пусто у модераторской службы). */
 export function pbOrg(): string {
-  return localStorage.getItem(ORG_KEY) ?? '';
+  return sessionItem(ORG_KEY) ?? '';
 }
 /** Нужно ли принудительно сменить пароль при первом входе. */
 export function pbMustChange(): boolean {
-  return localStorage.getItem(MUSTPW_KEY) === '1';
+  return sessionItem(MUSTPW_KEY) === '1';
 }
 export function pbSetMustChange(v: boolean) {
-  if (v) localStorage.setItem(MUSTPW_KEY, '1');
-  else localStorage.removeItem(MUSTPW_KEY);
+  if (v) sessionStorage.setItem(MUSTPW_KEY, '1');
+  else sessionStorage.removeItem(MUSTPW_KEY);
+  localStorage.removeItem(MUSTPW_KEY);
 }
 export function pbSetSession(token: string, email: string, role: string, uid = '', org = '', mustChange = false) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(EMAIL_KEY, email);
-  localStorage.setItem(ROLE_KEY, role);
-  localStorage.setItem(UID_KEY, uid);
-  localStorage.setItem(ORG_KEY, org);
+  sessionStorage.setItem(TOKEN_KEY, token);
+  sessionStorage.setItem(EMAIL_KEY, email);
+  sessionStorage.setItem(ROLE_KEY, role);
+  sessionStorage.setItem(UID_KEY, uid);
+  sessionStorage.setItem(ORG_KEY, org);
+  [TOKEN_KEY, EMAIL_KEY, ROLE_KEY, UID_KEY, ORG_KEY].forEach((k) => localStorage.removeItem(k));
   pbSetMustChange(mustChange);
 }
 export function pbClearSession() {
-  [TOKEN_KEY, EMAIL_KEY, ROLE_KEY, UID_KEY, ORG_KEY, MUSTPW_KEY].forEach((k) => localStorage.removeItem(k));
+  [TOKEN_KEY, EMAIL_KEY, ROLE_KEY, UID_KEY, ORG_KEY, MUSTPW_KEY].forEach((k) => {
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(k);
+  });
 }
 
 /** Суперпользователь: полный доступ, как раньше. */

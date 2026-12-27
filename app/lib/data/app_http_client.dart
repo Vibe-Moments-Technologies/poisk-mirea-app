@@ -178,9 +178,9 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
     });
 
     // Кэш включён: это картинка — скролл не перезагружает байты.
-    final bytes =
-        await AppHttpClient.instance.fetchBytes(widget.url, cache: true);
-    if (!mounted) return;
+    final url = widget.url;
+    final bytes = await AppHttpClient.instance.fetchBytes(url, cache: true);
+    if (!mounted || url != widget.url) return;
 
     if (bytes != null) {
       setState(() {
@@ -206,7 +206,7 @@ class _AppNetworkImageState extends State<AppNetworkImage> {
       fit: widget.fit,
       width: widget.width,
       height: widget.height,
-      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => widget.errorWidget ?? const SizedBox.shrink(),
     );
   }
 }

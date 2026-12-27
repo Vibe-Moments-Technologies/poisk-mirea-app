@@ -72,7 +72,7 @@ export async function renderBanners(el: HTMLElement) {
           <span class="hint" id="b-sub-cnt"></span></label>
       </div>
       <label>Ссылка при нажатии<input id="b-link" value="${esc(cur?.link_form ? '#F:' + cur.link_form : cur?.link_post ? '#' + cur.link_post : cur?.link_url ?? '')}" placeholder="#A7K2Q9, #F:9AQ5UY или https://…" />
-        <span class="hint"><code>#ID</code> — откроет карточку поста, <code>#F:ID</code> — сразу анкету или опрос (#ID анкеты видно в разделе «Анкеты»); обычная ссылка откроется в браузере.</span></label>
+        <span class="hint"><code>#ID</code> — откроет карточку поста, <code>#F:ID</code> — сразу анкету или опрос (#ID анкеты видно в разделе «Заявки и опросы»); обычная ссылка откроется в браузере.</span></label>
       <label class="row-inline"><input id="b-active" type="checkbox" ${cur ? (cur.is_active ? 'checked' : '') : 'checked'} /> Показывать в приложении</label>
       <label>Картинка — можно перетащить файл сюда<input id="b-image" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" /></label>
       <div class="row">
@@ -273,6 +273,10 @@ export async function renderBanners(el: HTMLElement) {
           link_form = raw.slice(3).toUpperCase().replace(/[^A-Z0-9]/g, '');
           if (link_form) {
             const found = await pbList<Form>('forms', { filter: `form_id="${link_form}"`, fields: 'id,title,kind', perPage: '1' });
+            if (found.items.length && !['survey','anon_survey'].includes(found.items[0].kind ?? '')) {
+              err.textContent = 'Для заявки укажите номер публикации. Прямые ссылки доступны только для опросов.';
+              return;
+            }
             if (!found.items.length) {
               err.textContent = `Анкеты с номером #F:${link_form} не существует — проверьте ID в разделе «Анкеты».`;
               return;

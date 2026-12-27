@@ -80,6 +80,16 @@ class AboutScreen extends StatelessWidget {
             style: AppText.body.copyWith(height: 1.4),
           ),
           const SizedBox(height: 18),
+          const _Section('АНАЛИТИКА'),
+          Text(
+            'AppMetrica получает технические сведения об устройстве и '
+            'события использования приложения. Поисковые запросы, данные '
+            'профиля и ответы анкет не отправляются. '
+            'Геолокация и рекламные идентификаторы отключены. Сбои '
+            'приложения передаются в Sentry.',
+            style: AppText.body.copyWith(height: 1.4),
+          ),
+          const SizedBox(height: 18),
           const _Section('ПОДДЕРЖКА'),
           // Почта карьерного центра убрана (запрос пользователя): каналы
           // поддержки будут свои — бот в Telegram, сайт проекта, почта

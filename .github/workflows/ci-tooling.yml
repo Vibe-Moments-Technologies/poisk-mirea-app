@@ -3,13 +3,23 @@ on:
   push:
     paths:
       - tools/**
+      - admin/**
+      - pb_hooks/**
+      - pocketbase/pb_migrations/**
       - .github/workflows/**
       - app/pubspec.yaml
+      - app/lib/data/metrics.dart
+      - app/lib/data/posts_repo.dart
   pull_request:
     paths:
       - tools/**
+      - admin/**
+      - pb_hooks/**
+      - pocketbase/pb_migrations/**
       - .github/workflows/**
       - app/pubspec.yaml
+      - app/lib/data/metrics.dart
+      - app/lib/data/posts_repo.dart
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +31,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: admin/pnpm-lock.yaml
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24'
@@ -30,3 +48,12 @@ jobs:
           actionlint -shellcheck=
       - name: Version and feed contracts
         run: python -m unittest discover -s tools/tests -v
+      - name: Validate backend hook syntax and access policy
+        run: |
+          for file in pb_hooks/*.pb.js pb_hooks/lib/*.js pocketbase/pb_migrations/*.js; do node --check "$file"; done
+          node tools/check-product.cjs
+      - name: Admin security and metrics database tests
+        run: |
+          pnpm --dir admin install --frozen-lockfile
+          pnpm --dir admin test:security
+          pnpm --dir admin build

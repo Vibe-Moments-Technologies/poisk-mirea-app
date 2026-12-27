@@ -7,7 +7,11 @@ library;
 /// code — стабильный идентификатор (его хранит профиль и посты);
 /// short — аббревиатура для плиток, title — полное название.
 class InstituteRef {
-  const InstituteRef({required this.code, required this.title, required this.short});
+  const InstituteRef({
+    required this.code,
+    required this.title,
+    required this.short,
+  });
   final String code;
   final String title;
   final String short;
@@ -106,15 +110,15 @@ class SpotlightBanner {
 
   /// Для локального кэша.
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'subtitle': subtitle,
-        'image_url': imageUrl,
-        'link_url': linkUrl,
-        'link_post': linkPost,
-        'link_form': linkForm,
-        'sort_order': sortOrder,
-      };
+    'id': id,
+    'title': title,
+    'subtitle': subtitle,
+    'image_url': imageUrl,
+    'link_url': linkUrl,
+    'link_post': linkPost,
+    'link_form': linkForm,
+    'sort_order': sortOrder,
+  };
 }
 
 class Organization {
@@ -163,6 +167,8 @@ class Organization {
 
 /// Чем закончилась отправка анкеты.
 enum FormSubmitResult {
+  registered,
+
   /// Ушло, сервер записал.
   ok,
 
@@ -191,6 +197,7 @@ class FormDefinition {
     required this.definition,
     this.successText,
     this.kind,
+    this.instantRegistration = false,
     this.formId,
     this.oneResponsePerDevice = false,
     this.authorName,
@@ -215,6 +222,12 @@ class FormDefinition {
   ///             открывает опрос (контракт 6.4);
   ///  'anon_survey' — то же, анонимный: вопросы о студенте запрещены.
   final String? kind;
+  final bool instantRegistration;
+  String get submitLabel => isSurveyKind
+      ? 'Отправить ответы'
+      : instantRegistration
+      ? 'Зарегистрироваться'
+      : 'Отправить заявку';
 
   /// Публичный 6-символьный номер анкеты (forms.form_id, как post_id
   /// у постов): по нему баннеры (link_form) и шаринг ссылаются на анкету.
@@ -250,8 +263,7 @@ class FormDefinition {
   bool get isAnonSurvey => kind == 'anon_survey';
 
   /// Это опрос ленты (survey/anon_survey), а не заявка из карточки?
-  bool get isSurveyKind =>
-      kind == 'survey' || kind == 'anon_survey';
+  bool get isSurveyKind => kind == 'survey' || kind == 'anon_survey';
 
   /// Завершён вручную в консоли («Завершить и подвести итог»):
   /// вместо формы показываем [resultText], ответы не принимаются.
@@ -294,6 +306,8 @@ class FormDefinition {
       title: title,
       definition: Map<String, dynamic>.from(definition),
       successText: json['success_text'] as String?,
+      instantRegistration:
+          json['instant_registration'] == true && json['kind'] == 'application',
       kind: (json['kind'] as String?)?.trim(),
       formId: _nonEmptyString(json['form_id']),
       oneResponsePerDevice: json['one_response_per_device'] == true,
@@ -314,19 +328,20 @@ class FormDefinition {
       v is String ? DateTime.tryParse(v) : null;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'definition': definition,
-        'success_text': successText,
-        'kind': kind,
-        'form_id': formId,
-        'one_response_per_device': oneResponsePerDevice,
-        'author_name': authorName,
-        'image_url': imageUrl,
-        'end_date': endDate?.toIso8601String(),
-        'status': status,
-        'result_text': resultText,
-      };
+    'id': id,
+    'title': title,
+    'definition': definition,
+    'success_text': successText,
+    'kind': kind,
+    'instant_registration': instantRegistration,
+    'form_id': formId,
+    'one_response_per_device': oneResponsePerDevice,
+    'author_name': authorName,
+    'image_url': imageUrl,
+    'end_date': endDate?.toIso8601String(),
+    'status': status,
+    'result_text': resultText,
+  };
 
   /// Текст вопроса шага: первый text-блок в content.
   ///
@@ -395,6 +410,7 @@ class Post {
     this.formSuccessText,
     this.formKind,
     this.formPublicId,
+    this.formInstantRegistration = false,
     this.formOncePerDevice = false,
     this.formAuthorName,
     this.formEndDate,
@@ -438,6 +454,11 @@ class Post {
   /// Полные URL галереи (обложка + gallery): собирает репозиторий,
   /// зная базу и record id. Пустая галерея → только обложка.
   final List<String> galleryUrls;
+
+  List<String> get photos => {
+    ?imageUrl,
+    ...galleryUrls,
+  }.where((url) => url.trim().isNotEmpty).toList();
   final DateTime? startDate;
   final DateTime? endDate;
   final DateTime? publishedAt;
@@ -459,7 +480,12 @@ class Post {
   /// устройства» — из expand.form, чтобы Post.form не терял их.
   final String? formKind;
   final String? formPublicId;
+  final bool formInstantRegistration;
   final bool formOncePerDevice;
+
+  bool get isCareer => type == 'vacancy' || type == 'internship';
+  DateTime? get deadline => formEndDate ?? (isCareer ? endDate : null);
+  DateTime? get agendaDate => isCareer ? deadline : startDate;
 
   /// Жизненный цикл привязанной анкеты — из expand.form.
   final String? formAuthorName;
@@ -491,6 +517,7 @@ class Post {
           formId: (formPublicId != null && formPublicId!.trim().isNotEmpty)
               ? formPublicId!.trim()
               : null,
+          instantRegistration: formInstantRegistration,
           oneResponsePerDevice: formOncePerDevice,
           authorName: formAuthorName,
           endDate: formEndDate,
@@ -526,12 +553,14 @@ class Post {
   bool matchesCampus(String? campus) =>
       campuses.isEmpty || (campus != null && campuses.contains(campus));
   bool matchesInstitute(String? institute) =>
-      institutes.isEmpty || (institute != null && institutes.contains(institute));
+      institutes.isEmpty ||
+      (institute != null && institutes.contains(institute));
 
   static List<String> _strList(Object? v) =>
       v is List ? v.whereType<String>().toList() : const [];
 
-  static DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;
+  static DateTime? _date(Object? v) =>
+      v is String ? DateTime.tryParse(v) : null;
 
   /// Парсит запись PocketBase (snake_case, expand.organization).
   static Post? tryParse(Object? json) {
@@ -553,7 +582,11 @@ class Post {
 
     return Post(
       id: id,
-      organizationId: json['organization'] as String? ?? json['organization_id'] as String? ?? org?.id ?? '',
+      organizationId:
+          json['organization'] as String? ??
+          json['organization_id'] as String? ??
+          org?.id ??
+          '',
       title: title,
       description: json['description'] as String? ?? '',
       type: json['type'] as String? ?? 'event',
@@ -582,7 +615,9 @@ class Post {
       tags: _strList(json['tags']),
       isFeatured: json['is_featured'] as bool? ?? false,
       priorityWeight: (json['priority_weight'] as num?)?.toInt() ?? 0,
-      audience: json['audience'] is Map ? Map<String, dynamic>.from(json['audience'] as Map) : const {},
+      audience: json['audience'] is Map
+          ? Map<String, dynamic>.from(json['audience'] as Map)
+          : const {},
       viewsCount: (json['views_count'] as num?)?.toInt() ?? 0,
       favoritesCount: (json['favorites_count'] as num?)?.toInt() ?? 0,
       formId: form?.id ?? (json['form'] as String?),
@@ -591,6 +626,7 @@ class Post {
       formSuccessText: form?.successText,
       formKind: form?.kind,
       formPublicId: form?.formId,
+      formInstantRegistration: form?.instantRegistration ?? false,
       formOncePerDevice: form?.oneResponsePerDevice ?? false,
       formAuthorName: form?.authorName,
       formEndDate: form?.endDate,
@@ -601,46 +637,46 @@ class Post {
 
   /// Для локального кэша ленты (shared_preferences хранит JSON).
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'organization_id': organizationId,
-        'title': title,
-        'description': description,
-        'type': type,
-        'format': format,
-        'status': status,
-        'organizations': {
-          'id': organizationId,
-          'name': organizationName,
-          'type': organizationType,
-          'description': organizationDescription,
-          'logo_url': organizationLogoUrl,
-          'website': organizationWebsite,
-          'contact_email': organizationContactEmail,
-          'contact_phone': organizationContactPhone,
-          'contact_name': organizationContactName,
-        },
-        'external_link': externalLink,
-        'image': imageUrl,
-        'post_id': publicId,
-        'author_name': authorName,
-        'gallery': gallery,
-        'gallery_urls': galleryUrls,
-        'start_date': startDate?.toIso8601String(),
-        'end_date': endDate?.toIso8601String(),
-        'published_at': publishedAt?.toIso8601String(),
-        'campuses': campuses,
-        'institutes': institutes,
-        'directions': directions,
-        'tags': tags,
-        'is_featured': isFeatured,
-        'priority_weight': priorityWeight,
-        'audience': audience,
-        'views_count': viewsCount,
-        'favorites_count': favoritesCount,
-        // Опросник хранится в кэше как JSON-объект — expand-формат,
-        // чтобы tryParse читал его тем же путём, что и серверный ответ.
-        ...?_formCacheJson,
-      };
+    'id': id,
+    'organization_id': organizationId,
+    'title': title,
+    'description': description,
+    'type': type,
+    'format': format,
+    'status': status,
+    'organizations': {
+      'id': organizationId,
+      'name': organizationName,
+      'type': organizationType,
+      'description': organizationDescription,
+      'logo_url': organizationLogoUrl,
+      'website': organizationWebsite,
+      'contact_email': organizationContactEmail,
+      'contact_phone': organizationContactPhone,
+      'contact_name': organizationContactName,
+    },
+    'external_link': externalLink,
+    'image': imageUrl,
+    'post_id': publicId,
+    'author_name': authorName,
+    'gallery': gallery,
+    'gallery_urls': galleryUrls,
+    'start_date': startDate?.toIso8601String(),
+    'end_date': endDate?.toIso8601String(),
+    'published_at': publishedAt?.toIso8601String(),
+    'campuses': campuses,
+    'institutes': institutes,
+    'directions': directions,
+    'tags': tags,
+    'is_featured': isFeatured,
+    'priority_weight': priorityWeight,
+    'audience': audience,
+    'views_count': viewsCount,
+    'favorites_count': favoritesCount,
+    // Опросник хранится в кэше как JSON-объект — expand-формат,
+    // чтобы tryParse читал его тем же путём, что и серверный ответ.
+    ...?_formCacheJson,
+  };
 
   /// Кэш-представление формы: null → ничего не добавляется в JSON.
   Map<String, dynamic>? get _formCacheJson {
@@ -653,51 +689,52 @@ class Post {
   }
 
   Post copyWith({int? viewsCount, int? favoritesCount}) => Post(
-        id: id,
-        organizationId: organizationId,
-        title: title,
-        description: description,
-        type: type,
-        format: format,
-        status: status,
-        publicId: publicId,
-        authorName: authorName,
-        gallery: gallery,
-        organizationName: organizationName,
-        organizationType: organizationType,
-        organizationLogoUrl: organizationLogoUrl,
-        organizationDescription: organizationDescription,
-        organizationWebsite: organizationWebsite,
-        organizationContactEmail: organizationContactEmail,
-        organizationContactPhone: organizationContactPhone,
-        organizationContactName: organizationContactName,
-        externalLink: externalLink,
-        imageUrl: imageUrl,
-        galleryUrls: galleryUrls,
-        startDate: startDate,
-        endDate: endDate,
-        publishedAt: publishedAt,
-        campuses: campuses,
-        institutes: institutes,
-        directions: directions,
-        tags: tags,
-        isFeatured: isFeatured,
-        priorityWeight: priorityWeight,
-        audience: audience,
-        viewsCount: viewsCount ?? this.viewsCount,
-        favoritesCount: favoritesCount ?? this.favoritesCount,
-        formId: formId,
-        formTitle: formTitle,
-        formDefinition: formDefinition,
-        formSuccessText: formSuccessText,
-        formKind: formKind,
-        formPublicId: formPublicId,
-        formOncePerDevice: formOncePerDevice,
-        formAuthorName: formAuthorName,
-        formEndDate: formEndDate,
-        formStatus: formStatus,
-        formResultText: formResultText,
-      );
+    id: id,
+    organizationId: organizationId,
+    title: title,
+    description: description,
+    type: type,
+    format: format,
+    status: status,
+    publicId: publicId,
+    authorName: authorName,
+    gallery: gallery,
+    organizationName: organizationName,
+    organizationType: organizationType,
+    organizationLogoUrl: organizationLogoUrl,
+    organizationDescription: organizationDescription,
+    organizationWebsite: organizationWebsite,
+    organizationContactEmail: organizationContactEmail,
+    organizationContactPhone: organizationContactPhone,
+    organizationContactName: organizationContactName,
+    externalLink: externalLink,
+    imageUrl: imageUrl,
+    galleryUrls: galleryUrls,
+    startDate: startDate,
+    endDate: endDate,
+    publishedAt: publishedAt,
+    campuses: campuses,
+    institutes: institutes,
+    directions: directions,
+    tags: tags,
+    isFeatured: isFeatured,
+    priorityWeight: priorityWeight,
+    audience: audience,
+    viewsCount: viewsCount ?? this.viewsCount,
+    favoritesCount: favoritesCount ?? this.favoritesCount,
+    formId: formId,
+    formTitle: formTitle,
+    formDefinition: formDefinition,
+    formSuccessText: formSuccessText,
+    formKind: formKind,
+    formPublicId: formPublicId,
+    formInstantRegistration: formInstantRegistration,
+    formOncePerDevice: formOncePerDevice,
+    formAuthorName: formAuthorName,
+    formEndDate: formEndDate,
+    formStatus: formStatus,
+    formResultText: formResultText,
+  );
 
   static String? _nonEmpty(Object? v) {
     if (v is! String) return null;

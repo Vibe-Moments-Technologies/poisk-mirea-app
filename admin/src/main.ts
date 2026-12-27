@@ -53,8 +53,8 @@ const ROUTES: { hash: string; title: string; ic: string }[] = [
   { hash: '#/posts', title: 'Посты', ic: 'calendar' },
   { hash: '#/orgs', title: 'Организации', ic: 'building' },
   { hash: '#/banners', title: 'Баннеры', ic: 'flag' },
-  { hash: '#/forms', title: 'Анкеты', ic: 'clipboard' },
-  { hash: '#/catalogs', title: 'Справочники', ic: 'inbox' },
+  { hash: '#/forms', title: 'Заявки и опросы', ic: 'clipboard' },
+  { hash: '#/catalogs', title: 'Настройки приложения', ic: 'settings' },
 ];
 
 // Микро-гайд для нового пользователя: показываем один раз на списке постов.
@@ -75,7 +75,7 @@ function renderGuide(page: HTMLElement) {
       <div class="guide-step"><div class="guide-num">1</div><p><b>Посты</b> — главное: стажировки, вакансии, мероприятия и опросы.
         Меню «⋯» у каждой строки: редактировать, опубликовать, снять, в архив.</p></div>
       <div class="guide-step"><div class="guide-num">2</div><p><b>Анкеты</b> создаются отдельно и привязываются к посту вместо внешней ссылки —
-        студент заполнит её прямо в приложении. Ответы — в «Анкеты → Ответы», можно выгрузить CSV.</p></div>
+        студент заполнит её прямо в приложении. Ответы — в «Заявки и опросы → Ответы», можно выгрузить CSV.</p></div>
       <div class="guide-step"><div class="guide-num">3</div><p><b>Статус и даты</b> решают, кто и когда увидит пост: «Опубликован» и дата публикации
         (будущая дата — отложенная публикация) плюс дата окончания (когда она проходит, пост сам уходит в архив). Черновики студентам не видны.</p></div>
     </div>
@@ -107,19 +107,19 @@ const SECTION_TOURS: Record<string, { title: string; items: [string, string][] }
     ],
   },
   forms: {
-    title: 'Анкеты',
+    title: 'Заявки и опросы',
     items: [
       ['Кто здесь', 'Опросы и регистрационные формы: студенты заполняют их прямо в приложении, ответы приходят сюда.'],
-      ['Привязка', 'Анкета указывается в посте вместо внешней ссылки — кнопка в приложении станет «Заполнить анкету».'],
+      ['Привязка', 'Заявки привязываются к публикациям. Опросы открываются отдельно.'],
       ['Клик по названию', 'Открывает карточку анкеты: статистика, графики по вопросам, все ответы и выгрузка CSV.'],
     ],
   },
   catalogs: {
-    title: 'Справочники',
+    title: 'Настройки приложения',
     items: [
-      ['Кто здесь', 'Списки для входного опроса приложения: институты, уровни обучения, интересы студента.'],
-      ['Порядок и видимость', 'Перетаскивайте строки — это порядок в опросе. «Скрыть из опроса» убирает элемент, не ломая заполненные профили.'],
-      ['Резерв', 'Если приложение офлайн, в опросе показывается встроенный запас — пустая коллекция не ломает опрос.'],
+      ['Профиль студента', 'Институты, уровень обучения и интересы задают варианты в профиле и рекомендациях.'],
+      ['Учебные группы', 'Для каждой группы задаются институт, кафедра и уровень. Курс приложение вычисляет по году поступления.'],
+      ['Публикации', 'Типы определяют, в какой раздел приложения попадает мероприятие, стажировка, вакансия или опрос.'],
     ],
   },
 };
@@ -172,7 +172,7 @@ async function render() {
   const baseRoute = ROUTES.find((r) => r.hash === hash) ?? ROUTES.find((r) => r.hash === activeHash) ?? ROUTES[0];
   const route = {
     hash: isHome ? '#/home' : isModeration ? '#/moderation' : isProfile ? '#/profile' : isMembers ? '#/orgs?tab=members' : isOrgSection ? '#/orgs' : baseRoute.hash,
-    title: isHome ? 'Главная' : isModeration ? 'Модерация' : isProfile ? 'Мой профиль' : isOrgSection ? (admin.role === 'org_admin' ? 'Организация' : 'Организации') : baseRoute.title,
+    title: isHome ? (hash === '#/home-editor' ? 'Настроить главную' : 'Обзор') : isModeration ? 'Модерация' : isProfile ? 'Мой профиль' : isOrgSection ? (admin.role === 'org_admin' ? 'Организация' : 'Организации') : baseRoute.title,
     ic: baseRoute.ic,
   };
   // Разделы, недоступные сотрудникам организаций: модераторская служба.
@@ -213,12 +213,14 @@ async function render() {
     <div class="frame">
       <nav class="side">
         <div class="brand">
-          <img class="brand-mark" src="/logo.webp" alt="" />
+          <img class="brand-mark" src="${import.meta.env.BASE_URL}logo.png" alt="" />
           <div><div class="brand-name">Поиск МИРЭА</div><div class="brand-sub">консоль редактора</div></div>
         </div>
-        <div class="navgroup">${admin.isOrg ? 'Моя организация' : 'Контент'}</div>
-        ${[{ hash: '#/home', title: 'Главная', ic: 'info' }, ...navItems]
-          .map((m) => `<a href="${m.hash}" title="${esc(m.title)}" aria-label="${esc(m.title)}" class="${m.hash === route.hash ? 'active' : ''}">${icon(m.ic, 16)} <span class="nav-label">${m.title}</span></a>`)
+        <div class="navgroup">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+        <a href="#/home" title="Обзор" aria-label="Обзор" class="${isHome ? 'active' : ''}">${icon('chart', 17)} <span class="nav-label">Обзор</span></a>
+        <div class="navgroup">${admin.isOrg ? 'МОЯ ОРГАНИЗАЦИЯ' : admin.isStaff ? 'МОДЕРАЦИЯ И КОНТЕНТ' : 'КОНТЕНТ И ДАННЫЕ'}</div>
+        ${navItems
+          .map((m) => `<a href="${m.hash}" title="${esc(m.title)}" aria-label="${esc(m.title)}" class="${m.hash === route.hash ? 'active' : ''}">${icon(m.ic, 17)} <span class="nav-label">${esc(m.title)}</span></a>`)
           .join('')}
       </nav>
       <div class="main">
@@ -303,8 +305,8 @@ async function render() {
       await renderForms(page);
       renderSectionTour(page, 'forms');
     } else if (route.hash === '#/catalogs') {
-      const tab = new URLSearchParams(hash.split('?')[1] ?? '').get('tab') ?? 'institutes';
-      await renderCatalogs(page, tab);
+      const tab = new URLSearchParams(hash.split('?')[1] ?? '').get('tab') ?? 'overview';
+      await renderCatalogs(page, tab, admin.role === 'super' || admin.role === 'super_admin' || admin.role === 'administrator');
       renderSectionTour(page, 'catalogs');
     } else {
       await renderBanners(page);
@@ -318,16 +320,24 @@ async function render() {
 
 function renderLogin(err = '') {
   app.innerHTML = `
-    <div class="login-wrap"><div class="login">
-      <img class="login-mark" src="/logo.webp" alt="" />
-      <h2>Вход в консоль</h2>
-      <p class="muted">Суперпользователь или учётная запись сотрудника организации.</p>
-      ${err ? `<div class="error">${esc(err)}</div>` : ''}
-      <form id="f">
-        <label>Логин<input id="login" type="text" placeholder="email" required autocomplete="username" /></label>
-        <label>Пароль<input id="pass" type="password" placeholder="пароль" required autocomplete="current-password" /></label>
-        <button class="btn btn-primary" type="submit">Войти</button>
-      </form>
+    <div class="login-wrap"><section class="login">
+      <div class="login-story">
+        <img class="login-mark" src="${import.meta.env.BASE_URL}logo.png" alt="" />
+        <div class="login-eyebrow">РАБОЧЕЕ МЕСТО РЕДАКТОРА</div>
+        <h1>Поиск<br />МИРЭА</h1>
+        <p>Публикации, анкеты и организации университета — в одном месте.</p>
+        <div class="login-pill">Модерация · контент · справочники</div>
+      </div>
+      <div class="login-panel">
+        <div class="login-heading"><h2>Войти в консоль</h2><p class="muted">Для сотрудников университета и организаций-партнёров.</p></div>
+        ${err ? `<div class="error login-error" role="alert">${esc(err)}</div>` : ''}
+        <form id="f">
+          <label>Логин или рабочая почта<input id="login" type="text" placeholder="name@example.ru" required autocomplete="username" /></label>
+          <label>Пароль<input id="pass" type="password" placeholder="Введите пароль" required autocomplete="current-password" /></label>
+          <button class="btn btn-primary" type="submit">Войти в консоль</button>
+        </form>
+        <p class="login-help">При первом входе используйте временный пароль, выданный администратором.</p>
+      </div>
     </div></div>`;
 
   (document.getElementById('f') as HTMLFormElement).onsubmit = async (e) => {

@@ -328,7 +328,7 @@ class _FormViewState extends ConsumerState<FormView> {
                             child:
                                 CircularProgressIndicator(strokeWidth: 2.4),
                           )
-                        : Text(_isLastPage ? 'Отправить анкету' : 'Далее'),
+                        : Text(_isLastPage ? widget.form.submitLabel : 'Далее'),
                   ),
                 ),
                 if (widget.responsesCount != null && _isLastPage) ...[

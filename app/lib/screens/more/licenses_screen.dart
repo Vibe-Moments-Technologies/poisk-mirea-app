@@ -54,6 +54,12 @@ class LicensesScreen extends StatelessWidget {
       'sentry_flutter, sentry, sentry_dart_plugin',
     ),
     (
+      'Yandex AppMetrica',
+      'Yandex LLC',
+      'Yandex AppMetrica SDK License Agreement',
+      'appmetrica_plugin и нативные Android/iOS SDK',
+    ),
+    (
       'package_info_plus',
       'The Chromium Authors',
       'BSD 3-Clause License',

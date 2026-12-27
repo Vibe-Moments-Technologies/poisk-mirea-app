@@ -55,17 +55,42 @@ const CATS: Cat[] = [
 const ALPHA = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const genId = () => Array.from({ length: 15 }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
 
-export async function renderCatalogs(el: HTMLElement, tab = 'institutes') {
+export async function renderCatalogs(el: HTMLElement, tab = 'institutes', canManageHome = false) {
+  if (tab === 'overview') {
+    el.innerHTML = `
+      <header class="settings-hero">
+        <div><span class="eyebrow">НАСТРОЙКИ</span><h1>Настройки приложения</h1>
+          <p>Профиль студента, публикации и главная витрина. Выберите, что хотите настроить.</p></div>
+        <div class="settings-hero-mark">${icon('settings', 28)}</div>
+      </header>
+      <section class="settings-section"><div class="settings-section-title"><div><span class="eyebrow">ДЛЯ ПРОФИЛЯ</span><h2>Данные студента</h2></div><span>Варианты в профиле и рекомендациях</span></div>
+        <div class="settings-grid settings-grid-three">
+          <a class="settings-tile" href="#/catalogs?tab=institutes"><span class="settings-icon">${icon('building', 20)}</span><span class="settings-copy"><b>Институты</b><small>Название и аббревиатура</small></span>${icon('right', 16)}</a>
+          <a class="settings-tile" href="#/catalogs?tab=levels"><span class="settings-icon">${icon('chart', 20)}</span><span class="settings-copy"><b>Уровни обучения</b><small>Бакалавриат, магистратура…</small></span>${icon('right', 16)}</a>
+          <a class="settings-tile" href="#/catalogs?tab=interests"><span class="settings-icon">${icon('sparkle', 20)}</span><span class="settings-copy"><b>Интересы</b><small>Темы для профиля студента</small></span>${icon('right', 16)}</a>
+          <a class="settings-tile" href="#/catalogs?tab=academic_groups"><span class="settings-icon">${icon('clipboard', 20)}</span><span class="settings-copy"><b>Учебные группы</b><small>Институт, кафедра и уровень</small></span>${icon('right', 16)}</a>
+        </div>
+      </section>
+      <section class="settings-section"><div class="settings-section-title"><div><span class="eyebrow">ДЛЯ ПУБЛИКАЦИЙ</span><h2>Структура каталога</h2></div><span>Как контент распределяется в приложении</span></div>
+        <div class="settings-grid ${canManageHome ? 'settings-grid-three' : 'settings-grid-two'}">
+          <a class="settings-tile" href="#/catalogs?tab=content_types"><span class="settings-icon">${icon('inbox', 20)}</span><span class="settings-copy"><b>Типы публикаций</b><small>Мероприятия, вакансии, опросы и разделы</small></span>${icon('right', 16)}</a>
+          <a class="settings-tile" href="#/banners"><span class="settings-icon">${icon('flag', 20)}</span><span class="settings-copy"><b>Баннеры главной</b><small>Карусель и переходы из приложения</small></span>${icon('right', 16)}</a>
+          ${canManageHome ? `<a class="settings-tile" href="#/home-editor"><span class="settings-icon">${icon('chart', 20)}</span><span class="settings-copy"><b>Блоки обзора</b><small>Подсказки на рабочей панели</small></span>${icon('right', 16)}</a>` : ''}
+        </div>
+      </section>
+      <div class="settings-note">Кампусы, форматы и направления публикаций пока заданы в приложении как постоянные значения. Их нельзя менять здесь; управление ими потребует отдельного обновления приложения.</div>`;
+    return;
+  }
   if (tab === 'academic_groups') return renderAcademicGroups(el);
   if (tab === 'content_types') return renderContentTypes(el);
   const cat = CATS.find((c) => c.key === tab) ?? CATS[0];
-  el.innerHTML = `<h2>Справочники</h2>${skeletonTable(3)}`;
+  el.innerHTML = `<h2>Данные приложения</h2>${skeletonTable(3)}`;
 
   let rows: CatalogItem[] = [];
   try {
     rows = (await pbList<CatalogItem>(cat.collection, { sort: 'sort_order,-id' })).items;
   } catch (e) {
-    el.innerHTML = `<h2>Справочники</h2><div class="error">${esc((e as Error).message)}</div>`;
+    el.innerHTML = `<h2>Данные приложения</h2><div class="error">${esc((e as Error).message)}</div>`;
     return;
   }
 
@@ -75,13 +100,10 @@ export async function renderCatalogs(el: HTMLElement, tab = 'institutes') {
   const paint = () => {
     const cur = editing ? rows.find((r) => r.id === editing) : null;
     el.innerHTML = `
-    <div class="row-between"><h2>Справочники · ${cat.title}</h2>
-      <button class="btn btn-primary auto" id="c-new">${icon('plus', 16)} Добавить</button></div>
-    <a class="btn" href="#/catalogs?tab=academic_groups">Учебные группы</a>
-    <a class="btn" href="#/catalogs?tab=content_types">Типы публикаций</a>
-    <div class="tabs">
-      ${CATS.map((c) => `<button class="tab${c.key === cat.key ? ' on' : ''}" data-tab="${c.key}">${c.name}</button>`).join('')}
-    </div>
+    <div class="settings-page-head"><a class="settings-back" href="#/catalogs">${icon('left', 15)} Настройки приложения</a>
+      <div class="row-between"><div><span class="eyebrow">ДАННЫЕ СТУДЕНТА</span><h1>${cat.title}</h1></div>
+      <button class="btn btn-primary auto" id="c-new">${icon('plus', 16)} Добавить</button></div></div>
+    <div class="settings-tabs">${CATS.map((c) => `<a href="#/catalogs?tab=${c.key}" class="${c.key === cat.key ? 'on' : ''}">${c.name}</a>`).join('')}</div>
     <p class="muted">${cat.sub} Скрытые записи (${rows.filter((r) => !r.is_active).length}) в опросе не показываются.</p>
     ${
       rows.length === 0
@@ -118,15 +140,6 @@ export async function renderCatalogs(el: HTMLElement, tab = 'institutes') {
       <div id="c-err" class="error"></div></div>`
         : ''
     }`;
-
-    // Табы
-    el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
-      b.onclick = () => {
-        editing = null;
-        creating = false;
-        void renderCatalogs(el, b.dataset.tab);
-      };
-    });
 
     // ---- Порядок: drag&drop строк за грип ----
     let dragSrc: string | null = null;

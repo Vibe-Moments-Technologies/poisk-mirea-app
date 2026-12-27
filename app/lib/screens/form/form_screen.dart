@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/markdown_body.dart';
+import '../../data/app_analytics.dart';
 import '../../data/catalogs.dart';
 import '../../data/form_history.dart';
 import '../../data/models.dart';
@@ -32,6 +33,7 @@ class FormScreen extends ConsumerStatefulWidget {
     required this.form,
     this.postId,
     this.postTitle,
+    this.event,
   });
 
   final FormDefinition form;
@@ -39,6 +41,7 @@ class FormScreen extends ConsumerStatefulWidget {
 
   /// Заголовок поста — для снимка в истории анкет.
   final String? postTitle;
+  final Post? event;
 
   @override
   ConsumerState<FormScreen> createState() => _FormScreenState();
@@ -61,8 +64,8 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     final instituteTitle = profile.institute == null
         ? ''
         : (Catalogs.instituteTitle(profile.institute) == 'Институт не указан'
-            ? ''
-            : Catalogs.instituteTitle(profile.institute));
+              ? ''
+              : Catalogs.instituteTitle(profile.institute));
     return {
       if (profile.fullName != null) 'fio': profile.fullName!,
       if (profile.birthDate != null) 'birth_date': profile.birthDate!,
@@ -86,7 +89,8 @@ class _FormScreenState extends ConsumerState<FormScreen> {
   }
 
   Future<void> _loadResponsesCount() async {
-    final n = await ref.read(postsRepoProvider)
+    final n = await ref
+        .read(postsRepoProvider)
         .fetchFormResponsesCount(widget.form.id);
     if (!mounted) return;
     setState(() => _responsesCount = n);
@@ -96,14 +100,11 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     if (_submitting) return;
     setState(() => _submitting = true);
 
-    final form = FormDefinition(
-      id: widget.form.id,
-      title: widget.form.title,
-      definition: widget.form.definition,
-      successText: widget.form.successText,
-    );
+    final form = widget.form;
 
-    final result = await ref.read(postsRepoProvider).submitFormResponse(
+    final result = await ref
+        .read(postsRepoProvider)
+        .submitFormResponse(
           formId: form.id,
           postId: widget.postId,
           answers: answers,
@@ -129,21 +130,31 @@ class _FormScreenState extends ConsumerState<FormScreen> {
         _serverClosed = true;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Опрос завершён — отвечать больше нельзя.')),
+        SnackBar(
+          content: Text(
+            form.isSurveyKind
+                ? 'Опрос завершён — отвечать больше нельзя.'
+                : 'Приём заявок закрыт',
+          ),
+        ),
       );
       return;
     }
-    if (result != FormSubmitResult.ok) {
+    if (result != FormSubmitResult.ok &&
+        result != FormSubmitResult.registered) {
       setState(() => _submitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Не удалось отправить — попробуйте ещё раз')),
+          content: Text('Не удалось отправить — попробуйте ещё раз'),
+        ),
       );
       return;
     }
 
     // Запоминаем поля профиля только после успешной отправки анкеты.
-
+    AppAnalytics.event('form_submitted', {
+      'context': widget.postId == null ? 'standalone' : 'publication',
+    });
 
     // История на устройстве: «Мои анкеты», метка «заполнено» на карточке
     // и блокировка повторного заполнения. Пишем снимок (заголовки поста
@@ -153,6 +164,13 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     final submission = FormSubmission(
       formId: form.id,
       postId: widget.postId ?? '',
+      kind: form.isSurveyKind ? form.kind : 'application',
+      registered: result == FormSubmitResult.registered && !form.isSurveyKind,
+      eventDate: widget.event?.startDate,
+      eventEnd: widget.event?.endDate,
+      venue: widget.event?.campuses.isNotEmpty == true
+          ? Catalogs.campusTitle(widget.event!.campuses.first)
+          : Catalogs.formats[widget.event?.format],
       postTitle: widget.postTitle ?? '',
       formTitle: form.title,
       submittedAt: DateTime.now(),
@@ -189,12 +207,36 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     // прошла) — то же: сервер всё равно вернёт 400.
     if (form.isClosed || _serverClosed || form.isExpired) {
       return _ClosedScreen(
+        isSurvey: form.isSurveyKind,
         formTitle: form.title,
         resultText: form.resultText,
         expired: form.isExpired && !form.isClosed && !_serverClosed,
       );
     }
 
+    if (form.isSurveyKind && form.oneResponsePerDevice && _submitted == null) {
+      final prior = ref
+          .watch(formSubmissionsProvider)
+          .where((s) => s.isSurvey && s.formId == form.id)
+          .firstOrNull;
+      if (prior != null) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Мои ответы')),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(form.title, style: AppText.title),
+              for (final answer in prior.answers.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(prior.questionLabel(answer.key)),
+                  subtitle: Text(FormSubmission.answerText(answer.value)),
+                ),
+            ],
+          ),
+        );
+      }
+    }
     // После успешной отправки в этой сессии показываем экран «готово».
     // Повторное прохождение разрешено даже если форма уже отправлялась.
     if (_submitted != null) {
@@ -205,28 +247,24 @@ class _FormScreenState extends ConsumerState<FormScreen> {
       );
     }
 
-    final definition = widget.form.definition;
-
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Анкета'),
+        title: Text(
+          form.isSurveyKind
+              ? 'Опрос'
+              : form.instantRegistration
+              ? 'Регистрация'
+              : 'Заявка',
+        ),
         titleTextStyle: AppText.headline,
         leading: _BackButton(),
       ),
       body: FormView(
-        form: FormDefinition(
-          id: form.id,
-          title: form.title,
-          definition: definition,
-          successText: form.successText,
-          kind: form.kind,
-          oneResponsePerDevice: form.oneResponsePerDevice,
-        ),
+        form: form,
         onSubmit: _onSubmit,
         submitting: _submitting,
         responsesCount: _responsesCount,
-        studentPrefill:
-            _studentPrefill(isAnon: form.isAnonSurvey),
+        studentPrefill: _studentPrefill(isAnon: form.isAnonSurvey),
       ),
     );
   }
@@ -281,20 +319,29 @@ class _DoneScreen extends StatelessWidget {
                 color: Theme.of(context).colorScheme.primary,
               ),
               const SizedBox(height: 16),
-              Text('Анкета отправлена', style: AppText.title),
+              Text(
+                submission.isSurvey
+                    ? 'Ответы отправлены'
+                    : submission.registered
+                    ? 'Вы зарегистрированы'
+                    : 'Заявка отправлена',
+                style: AppText.title,
+              ),
               const SizedBox(height: 8),
               Text(
                 'Отправлено $date',
                 textAlign: TextAlign.center,
-                style:
-                    AppText.footnote.copyWith(color: AppColors.secondaryLight),
+                style: AppText.footnote.copyWith(
+                  color: AppColors.secondaryLight,
+                ),
               ),
               if (responsesCount != null) ...[
                 const SizedBox(height: 8),
                 Text(
                   'Всего прошло: $responsesCount',
-                  style: AppText.footnote
-                      .copyWith(color: AppColors.secondaryLight),
+                  style: AppText.footnote.copyWith(
+                    color: AppColors.secondaryLight,
+                  ),
                 ),
               ],
               if ((submission.successText ?? '').isNotEmpty) ...[
@@ -302,8 +349,9 @@ class _DoneScreen extends StatelessWidget {
                 Text(
                   submission.successText!,
                   textAlign: TextAlign.center,
-                  style: AppText.footnote
-                      .copyWith(color: AppColors.secondaryLight),
+                  style: AppText.footnote.copyWith(
+                    color: AppColors.secondaryLight,
+                  ),
                 ),
               ],
               const SizedBox(height: 28),
@@ -343,6 +391,7 @@ class _DoneScreen extends StatelessWidget {
 /// принимаются ни там, ни там: сервер вернёт 400.
 class _ClosedScreen extends StatelessWidget {
   const _ClosedScreen({
+    required this.isSurvey,
     required this.formTitle,
     required this.resultText,
     this.expired = false,
@@ -350,6 +399,7 @@ class _ClosedScreen extends StatelessWidget {
 
   final String formTitle;
   final String? resultText;
+  final bool isSurvey;
   final bool expired;
 
   @override
@@ -382,9 +432,7 @@ class _ClosedScreen extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                expired
-                    ? Icons.event_busy_rounded
-                    : Icons.flag_circle_rounded,
+                expired ? Icons.event_busy_rounded : Icons.flag_circle_rounded,
                 size: 40,
                 color: scheme.primary,
               ),
@@ -392,18 +440,23 @@ class _ClosedScreen extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            expired ? 'Срок опроса истёк' : 'Опрос завершён',
+            !isSurvey
+                ? 'Приём заявок закрыт'
+                : expired
+                ? 'Срок опроса истёк'
+                : 'Опрос завершён',
             textAlign: TextAlign.center,
             style: AppText.title,
           ),
           const SizedBox(height: 8),
           Text(
-            expired
+            !isSurvey
+                ? 'Заявки больше не принимаются.'
+                : expired
                 ? 'Отвечать больше нельзя — ответы не принимаются.'
                 : 'Приём ответов закрыт. Спасибо всем участникам!',
             textAlign: TextAlign.center,
-            style:
-                AppText.footnote.copyWith(color: AppColors.secondaryLight),
+            style: AppText.footnote.copyWith(color: AppColors.secondaryLight),
           ),
           if (result.isNotEmpty) ...[
             const SizedBox(height: 24),
@@ -422,13 +475,15 @@ class _ClosedScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.emoji_events_rounded,
-                          size: 16, color: scheme.primary),
+                      Icon(
+                        Icons.emoji_events_rounded,
+                        size: 16,
+                        color: scheme.primary,
+                      ),
                       const SizedBox(width: 6),
                       Text(
-                        'Итоги опроса',
-                        style: AppText.headline
-                            .copyWith(color: scheme.primary),
+                        isSurvey ? 'Итоги опроса' : 'Сообщение организатора',
+                        style: AppText.headline.copyWith(color: scheme.primary),
                       ),
                     ],
                   ),
@@ -464,8 +519,8 @@ class _BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-        tooltip: 'Назад',
-        onPressed: () => Navigator.of(context).maybePop(),
-      );
+    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+    tooltip: 'Назад',
+    onPressed: () => Navigator.of(context).maybePop(),
+  );
 }

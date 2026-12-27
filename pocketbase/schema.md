@@ -1,100 +1,25 @@
-# PocketBase Schema for MIREA Career App
+# PocketBase schema and updates
 
-## Создание коллекций
+PocketBase is the active backend. Do not create collections from the old manual tables below; migrations in `pb_migrations/` are the source of truth.
 
-Открой Admin UI: `https://vmt-mireacareer.l1ratch.ru/_/`
-Создай admin-аккаунт, затем создай коллекции ниже.
+## Product schema
 
----
+- `1796600000_product_v2.js` creates `academic_groups` and `content_types`, adds audience targeting, and tightens organization/user/post access rules.
+- `1796600100_form_templates.js` adds owner-scoped form templates.
+- `1796600200_form_once_atomic.js` enforces one response per device with a unique database index.
+- `1796600300_interest_categories.js` adds optional interest categories.
+- `1796600400_test_academic_groups.js` inserts temporary mappings for local/demo testing. Replace them with verified MIREA data before production use.
+- `1796600500_security_hardening.js` installs the idempotent anonymous metrics event table and counter triggers.
+- `1796600600_form_purposes.js` normalizes empty form kinds to `application`, classifies existing responses by their form and keeps orphans as `unknown`. Existing submissions stay unconfirmed. The matching request hooks validate post links and assign `purpose` and `registered` on the server. Only event forms with `instant_registration` can issue tickets. Keep the common question schema. Before rollout, replace direct application banner links with links to the corresponding published post and review legacy survey posts for mismatched form kinds.
 
-### 1. organizations
+Role and post-write policy is enforced both by PocketBase collection API rules and `pb_hooks/lib/access.js`. The web console is only a client; hiding a button does not grant security.
 
-| Поле | Тип | Обязательное | Описание |
-|------|-----|-------------|----------|
-| name | text | ✅ | Название организации |
-| type | select | ✅ | `university_dept` / `partner` |
-| description | editor | ❌ | Описание (rich text) |
-| logo_url | url | ❌ | URL логотипа |
-| website | url | ❌ | Сайт организации |
-| contact_email | email | ❌ | Email для связи |
-| contact_phone | text | ❌ | Телефон |
-| contact_name | text | ❌ | Контактное лицо |
+## Safe update procedure
 
-**API Rules:**
-- List/View: `""` (публичный доступ)
-- Create/Update/Delete: `@request.auth.role = "main_moderator" || @request.auth.role = "super_admin"`
+1. Back up the entire PocketBase data directory, including SQLite and uploaded files.
+2. Test the migration and hooks on a disposable copy using the same PocketBase version as production.
+3. Run `node tools/check-product.cjs` and `pnpm --dir admin test:security`; build the console with `pnpm --dir admin build`.
+4. Apply migrations and matching hooks as one release. Keep a rollback backup; destructive access-rule or data changes are rolled back by restoring that backup.
+5. Verify anonymous reads, student response creation, and each staff role through the API. Never test destructive operations against production.
 
----
-
-### 2. posts
-
-| Поле | Тип | Обязательное | Описание |
-|------|-----|-------------|----------|
-| title | text | ✅ | Заголовок поста |
-| description | editor | ❌ | Описание (markdown/rich text) |
-| type | select | ✅ | `vacancy`/`internship`/`event`/`scholarship`/`project` |
-| format | select | ❌ | `online`/`offline`/`hybrid` |
-| external_link | url | ❌ | Ссылка на регистрацию |
-| image | file | ❌ | Обложка (max 5MB, images only) |
-| event_date | date | ❌ | Дата события |
-| campuses | json | ❌ | Массив кампусов |
-| institutes | json | ❌ | Массив институтов |
-| directions | json | ❌ | Массив направлений |
-| tags | json | ❌ | Массив тегов |
-| is_featured | bool | ❌ | Приоритетный пост |
-| priority_weight | number | ❌ | Вес приоритета |
-| status | select | ✅ | `draft`/`pending_review`/`published`/`rejected`/`withdrawn` |
-| views_count | number | ❌ | Счётчик просмотров (default: 0) |
-| favorites_count | number | ❌ | Счётчик избранного (default: 0) |
-| published_at | date | ❌ | Дата публикации |
-| organization | relation | ❌ | → organizations (1:1) |
-| author | relation | ❌ | → users (автор поста) |
-
-**API Rules:**
-- List/View: `status = "published" && published_at <= @now`
-- Create: `@request.auth.id != ""`
-- Update: `@request.auth.id != ""`
-- Delete: `@request.auth.role = "main_moderator" || @request.auth.role = "super_admin"`
-
----
-
-### 3. spotlight_banners
-
-| Поле | Тип | Обязательное | Описание |
-|------|-----|-------------|----------|
-| title | text | ✅ | Заголовок баннера |
-| subtitle | text | ❌ | Подзаголовок |
-| image | file | ❌ | Обложка баннера |
-| link_url | url | ❌ | Куда ведёт тап |
-| sort_order | number | ✅ | Порядок сортировки (default: 0) |
-| is_active | bool | ✅ | Активен ли баннер (default: true) |
-| starts_at | date | ❌ | Начало показа |
-| ends_at | date | ❌ | Конец показа |
-
-**API Rules:**
-- List/View: `is_active = true && (starts_at = null || starts_at <= @now) && (ends_at = null || ends_at >= @now)`
-- Create/Update/Delete: `@request.auth.role = "main_moderator" || @request.auth.role = "super_admin"`
-
----
-
-### 4. profiles (расширение стандартной коллекции users)
-
-PocketBase имеет встроенную коллекцию `users`. Добавь поля:
-
-| Поле | Тип | Обязательное | Описание |
-|------|-----|-------------|----------|
-| role | select | ❌ | `org_member`/`org_admin`/`assistant_moderator`/`main_moderator`/`super_admin` |
-| institute | text | ❌ | Институт студента |
-| level | text | ❌ | Уровень обучения |
-| interests | json | ❌ | Массив интересов |
-| organization | relation | ❌ | → organizations |
-| profile_completed | bool | ❌ | Профиль заполнен |
-| must_change_password | bool | ❌ | Требует смены пароля |
-
----
-
-## Миграция данных из Supabase
-
-После создания коллекций, данные можно мигрировать через:
-1. Admin UI — вручную (21 пост, 3 баннера)
-2. API скрипт — автоматическая миграция (см. migrate.js)
+The repository does not contain a production database copy or a local PocketBase executable. A source migration is not proof that a live database has been migrated.

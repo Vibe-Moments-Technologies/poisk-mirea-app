@@ -1,34 +1,33 @@
 import 'package:flutter/material.dart';
 
-
 /// Дизайн-токены из docs/UI.md §1. Единственный источник правды по стилю.
 class AppColors {
   const AppColors._();
 
-  static const accent = Color(0xFF0A84FF);
-  static const accentDark = Color(0xFF64B5FF);
+  static const accent = Color(0xFF3258B1);
+  static const accentDark = Color(0xFF9ABDFB);
   static const success = Color(0xFF34C759);
   static const warning = Color(0xFFFF9F0A);
   static const danger = Color(0xFFFF453A);
 
   // светлая
-  static const bgLight = Color(0xFFF2F2F7);
+  static const bgLight = Color(0xFFFBFBF8);
   static const surfaceLight = Color(0xFFFFFFFF);
-  static const labelLight = Color(0xFF000000);
-  static const secondaryLight = Color(0xFF8E8E93);
+  static const labelLight = Color(0xFF182034);
+  static const secondaryLight = Color(0xFF5C6577);
 
   // тёмная
-  static const bgDark = Color(0xFF101114);
-  static const surfaceDark = Color(0xFF1B1D22);
-  static const labelDark = Color(0xFFFFFFFF);
-  static const secondaryDark = Color(0xFF8E8E93);
+  static const bgDark = Color(0xFF171C26);
+  static const surfaceDark = Color(0xFF242D3C);
+  static const labelDark = Color(0xFFEDF1F8);
+  static const secondaryDark = Color(0xFFA9B5C6);
 
   /// Тонкая разделительная линия / неактивные точки индикатора.
   /// iOS systemGray5 для светлой темы и её тёмный аналог.
   static Color separator(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
-          ? const Color(0xFF2D2F34)
-          : const Color(0xFFE5E5EA);
+      ? const Color(0xFF303844)
+      : const Color(0xFFE1E4EB);
 
   /// Цвет бейджа по типу поста.
   ///
@@ -98,8 +97,7 @@ class AppInsets {
   /// Нижний отступ скролла: контент не должен прятаться под доком.
   /// Док сам сообщает свою высоту — берём её отсюда же, чтобы зазор
   /// не разъезжался при правке размеров.
-  static double scrollBottom(BuildContext context) =>
-      24;
+  static double scrollBottom(BuildContext context) => 24;
 
   /// Нижний отступ для выталкиваемого экрана (детали, профиль, настройки).
   ///
@@ -114,42 +112,62 @@ class AppInsets {
 class AppShadows {
   const AppShadows._();
   static List<BoxShadow> card(Brightness b) => [
-        // Двухслойная тень — как в iOS: плотный маленький слой держит контур,
-        // мягкий большой даёт объём. Одиночный слой выглядит «плоско-грязным».
-        BoxShadow(
-          color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.3 : 0.05),
-          blurRadius: 6,
-          offset: const Offset(0, 2),
-        ),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.35 : 0.07),
-          blurRadius: 28,
-          offset: const Offset(0, 12),
-        ),
-      ];
+    // Двухслойная тень — как в iOS: плотный маленький слой держит контур,
+    // мягкий большой даёт объём. Одиночный слой выглядит «плоско-грязным».
+    BoxShadow(
+      color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.3 : 0.05),
+      blurRadius: 6,
+      offset: const Offset(0, 2),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.35 : 0.07),
+      blurRadius: 28,
+      offset: const Offset(0, 12),
+    ),
+  ];
 
   static List<BoxShadow> dock(Brightness b) => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.3 : 0.06),
-          blurRadius: 8,
-          offset: const Offset(0, 2),
-        ),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.35 : 0.09),
-          blurRadius: 30,
-          offset: const Offset(0, 12),
-        ),
-      ];
+    BoxShadow(
+      color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.3 : 0.06),
+      blurRadius: 8,
+      offset: const Offset(0, 2),
+    ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: b == Brightness.dark ? 0.35 : 0.09),
+      blurRadius: 30,
+      offset: const Offset(0, 12),
+    ),
+  ];
 }
 
 /// Типографика SF-подобная: плотный трекинг у заголовков.
 class AppText {
   const AppText._();
-  static const largeTitle = TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8);
-  static const title = TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.5);
-  static const cardTitle = TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.25);
-  static const section = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.4);
-  static const headline = TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.3);
+  static const largeTitle = TextStyle(
+    fontSize: 32,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -1.1,
+  );
+  static const title = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.5,
+  );
+  static const cardTitle = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.25,
+  );
+  static const section = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.4,
+  );
+  static const headline = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.3,
+  );
   static const body = TextStyle(fontSize: 16, fontWeight: FontWeight.w400);
   static const footnote = TextStyle(fontSize: 13, fontWeight: FontWeight.w400);
   static const caption = TextStyle(fontSize: 11, fontWeight: FontWeight.w500);
@@ -180,16 +198,26 @@ class ScreenTitle extends StatelessWidget {
 
 ThemeData buildAppTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.accent,
-    brightness: brightness,
-  ).copyWith(
-    primary: dark ? AppColors.accentDark : AppColors.accent,
-    surface: dark ? AppColors.surfaceDark : AppColors.surfaceLight,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: AppColors.accent,
+        brightness: brightness,
+      ).copyWith(
+        onSurface: dark ? AppColors.labelDark : AppColors.labelLight,
+        onSurfaceVariant: dark
+            ? AppColors.secondaryDark
+            : AppColors.secondaryLight,
+        surfaceContainer: dark
+            ? AppColors.surfaceDark
+            : const Color(0xFFEDF0F5),
+        onPrimary: dark ? AppColors.bgDark : AppColors.bgLight,
+        primary: dark ? AppColors.accentDark : AppColors.accent,
+        surface: dark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      );
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Onest',
     brightness: brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: dark ? AppColors.bgDark : AppColors.bgLight,
@@ -203,32 +231,43 @@ ThemeData buildAppTheme(Brightness brightness) {
       centerTitle: false,
       foregroundColor: dark ? AppColors.labelDark : AppColors.labelLight,
     ),
-    textTheme: TextTheme(
-      headlineMedium: AppText.title,
-      titleMedium: AppText.headline,
-      bodyMedium: AppText.body,
-      bodySmall: AppText.footnote,
-      labelSmall: AppText.caption,
-    ).apply(
-      bodyColor: dark ? AppColors.labelDark : AppColors.labelLight,
-      displayColor: dark ? AppColors.labelDark : AppColors.labelLight,
-    ),
+    textTheme:
+        TextTheme(
+          headlineMedium: AppText.title,
+          titleMedium: AppText.headline,
+          bodyMedium: AppText.body,
+          bodySmall: AppText.footnote,
+          labelSmall: AppText.caption,
+        ).apply(
+          bodyColor: dark ? AppColors.labelDark : AppColors.labelLight,
+          displayColor: dark ? AppColors.labelDark : AppColors.labelLight,
+        ),
     // Чипсы и кнопки — единые скругления, без «разнобоя радиусов».
     chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.field),
+      ),
       side: BorderSide.none,
-      labelStyle: AppText.footnote.copyWith(fontWeight: FontWeight.w500),
+      labelStyle: AppText.footnote.copyWith(
+        fontFamily: 'Onest',
+        color: scheme.onSurface,
+        fontWeight: FontWeight.w500,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
-        textStyle: AppText.headline,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.field),
+        ),
+        textStyle: AppText.headline.copyWith(fontFamily: 'Onest'),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.pill)),
-        textStyle: AppText.headline,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.field),
+        ),
+        textStyle: AppText.headline.copyWith(fontFamily: 'Onest'),
         side: BorderSide(color: scheme.outlineVariant),
       ),
     ),

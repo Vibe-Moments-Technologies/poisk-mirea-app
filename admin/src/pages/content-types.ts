@@ -1,6 +1,7 @@
 import { pbCreate, pbUpdate } from '../pb';
 import { loadContentTypes, sectionTitles, type ContentType } from '../content-types';
 import { esc } from '../ui';
+import { icon } from '../icons';
 import { toast } from '../dialog';
 
 export async function renderContentTypes(el: HTMLElement) {
@@ -8,7 +9,7 @@ export async function renderContentTypes(el: HTMLElement) {
   let rows = await loadContentTypes();
   let editing: ContentType | undefined;
   const paint = () => {
-    el.innerHTML = `<div class="row-between"><h2>Типы публикаций</h2><a class="btn" href="#/catalogs">Все справочники</a></div>
+    el.innerHTML = `<div class="settings-page-head"><a class="settings-back" href="#/catalogs">${icon('left', 15)} Настройки приложения</a><div class="row-between"><div><span class="eyebrow">СТРУКТУРА КАТАЛОГА</span><h1>Типы публикаций</h1></div></div></div>
       <p class="muted">Тип определяет раздел приложения. Код и раздел сохраняются навсегда; название, порядок и видимость можно менять.</p>
       <form class="card" id="type-editor">
         <h3>${editing ? 'Изменить тип' : 'Добавить тип'}</h3>

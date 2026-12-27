@@ -28,8 +28,7 @@ class MoreScreen extends ConsumerWidget {
           SliverPadding(
             padding: EdgeInsets.fromLTRB(pad, 12, pad, 24),
             sliver: SliverToBoxAdapter(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(
                 children: [
                   for (final (label, icon, page)
                       in <(String, IconData, Widget)>[
@@ -49,16 +48,15 @@ class MoreScreen extends ConsumerWidget {
                           const AboutScreen(),
                         ),
                       ])
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: _PageTile(
-                          label: label,
-                          icon: icon,
-                          compact: true,
-                          onTap: () => push(page),
-                        ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        icon,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
+                      title: Text(label, style: AppText.headline),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => push(page),
                     ),
                 ],
               ),
@@ -72,7 +70,7 @@ class MoreScreen extends ConsumerWidget {
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
                 mainAxisExtent:
-                    174 * MediaQuery.textScalerOf(context).scale(14) / 14,
+                    146 * MediaQuery.textScalerOf(context).scale(14) / 14,
               ),
               itemCount: other.length,
               itemBuilder: (_, i) => _PageTile(
@@ -93,28 +91,25 @@ class _PageTile extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onTap,
-    this.compact = false,
   });
   final String label;
   final IconData icon;
   final VoidCallback onTap;
-  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: scheme.surface,
+      color: scheme.surfaceContainer,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.all(compact ? 12 : 20),
+          padding: EdgeInsets.all(16),
           child: Column(
-            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-            crossAxisAlignment: compact
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.max,
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
@@ -123,18 +118,10 @@ class _PageTile extends StatelessWidget {
                   color: scheme.primary.withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(
-                  icon,
-                  size: compact ? 24 : 30,
-                  color: scheme.primary,
-                ),
+                child: Icon(icon, size: 28, color: scheme.primary),
               ),
               const SizedBox(height: 12),
-              Text(
-                label,
-                style: compact ? AppText.caption : AppText.headline,
-                textAlign: compact ? TextAlign.center : TextAlign.start,
-              ),
+              Text(label, style: AppText.headline, textAlign: TextAlign.start),
             ],
           ),
         ),

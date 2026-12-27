@@ -1,3 +1,8 @@
+import '../../core/widgets/campus.dart';
+import '../../core/widgets/screen_header.dart';
+import '../../core/format.dart';
+import '../catalog/catalog_screen.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,71 +10,305 @@ import '../../core/app_route.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pinned_header_screen.dart';
 import '../../core/widgets/post_card.dart';
+import '../../data/app_analytics.dart';
 import '../../data/form_history.dart';
 import '../../state/providers.dart';
 import '../post/post_detail_screen.dart';
 
-/// «Сохранённое» — вкладка дока со свитчером: Избранное / Анкеты.
-///
-/// Прежде «Избранное» было отдельной вкладкой, а «Мои анкеты» — подстраницей
-/// «Ещё». Обе сущности про «моё, сохранённое на устройстве» — они живут
-/// в одной вкладке с переключателем наверху, как вкладки главной.
-class SavedScreen extends StatefulWidget {
-  const SavedScreen({super.key, this.showBack = false});
+class SavedScreen extends ConsumerStatefulWidget {
+  const SavedScreen({super.key, this.showBack = false, this.onSearch});
   final bool showBack;
-
+  final VoidCallback? onSearch;
   @override
-  State<SavedScreen> createState() => _SavedScreenState();
+  ConsumerState<SavedScreen> createState() => _SavedScreenState();
 }
 
-class _SavedScreenState extends State<SavedScreen> {
-  String _tab = 'favorites';
-
-  static const _tabs = <(String, String)>[
-    ('favorites', 'Избранное'),
-    ('forms', 'Анкеты'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(body: PinnedHeaderScreen(
-      title: 'Сохранённое',
-      showBack: widget.showBack,
-      tabs: PinnedTabStrip(
-        segments: _tabs,
-        selected: _tab,
-        onSelected: (id) => setState(() => _tab = id),
-      ),
-      slivers: [
-        if (_tab == 'favorites')
-          const _FavoritesList()
-        else
-          const _FormsList(),
-      ],
-    ));
-  }
-}
-
-/// Вкладка «Избранное»: локальный список, работает офлайн.
-class _FavoritesList extends ConsumerStatefulWidget {
-  const _FavoritesList();
-
-  @override
-  ConsumerState<_FavoritesList> createState() => _FavoritesListState();
-}
-
-class _FavoritesListState extends ConsumerState<_FavoritesList> {
+class _SavedScreenState extends ConsumerState<SavedScreen> {
   @override
   void initState() {
     super.initState();
-    // Данные для карточек подтягиваются при открытии экрана, а не на старте.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => ref.read(feedProvider.notifier).ensureLoaded(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(feedProvider.notifier).ensureLoaded();
+    });
   }
+
+  void _search() {
+    if (widget.onSearch != null) {
+      widget.onSearch!();
+      return;
+    }
+    Navigator.of(context)
+        .push(appRoute(context, const CatalogScreen(showBack: true)));
+  }
+
+  void _list(String title, Widget sliver) => Navigator.of(context).push(
+    appRoute(
+      context,
+      Scaffold(
+        body: PinnedHeaderScreen(
+          title: title,
+          showBack: true,
+          slivers: [sliver],
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
+    final ids = ref.watch(favoritesProvider);
+    final feed = ref.watch(feedProvider);
+    final all = ref.watch(formSubmissionsProvider);
+    final byId = {for (final p in feed.posts) p.id: p};
+    final posts = ids.map((id) => byId[id]).nonNulls.toList();
+    final now = DateTime.now();
+    final polls = all.where((s) => s.isSurvey).toList();
+    final apps = all.where((s) => !s.isSurvey && !s.registered).toList();
+    final events = all.where((s) => s.registered && !s.isPast(now)).toList()
+      ..sort(
+        (a, b) => (a.eventDate ?? DateTime(9999)).compareTo(
+          b.eventDate ?? DateTime(9999),
+        ),
+      );
+    final past = all.where((s) => s.registered && s.isPast(now)).toList();
+    final pad = AppInsets.horizontal(MediaQuery.sizeOf(context).width);
+    final colors = Theme.of(context).colorScheme;
+    void history(String title, List<FormSubmission> values) =>
+        _list(title, _FormsList(values));
+    Widget line(String title, IconData icon, List<FormSubmission> values) =>
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: colors.primary),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${values.length}'),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
+          onTap: () => history(title, values),
+        );
+    Widget discover(String title) => Material(
+      color: colors.surfaceContainer,
+      borderRadius: BorderRadius.circular(15),
+      child: ListTile(
+        title: Text(
+          title,
+          style: TextStyle(color: colors.primary, fontWeight: FontWeight.w600),
+        ),
+        trailing: Icon(Icons.arrow_forward, color: colors.primary),
+        onTap: _search,
+      ),
+    );
+    return Scaffold(
+      body: PinnedHeaderScreen(
+        title: 'Моё',
+        showBack: widget.showBack,
+        actions: [
+          HeaderAction(
+            icon: Icons.search_rounded,
+            tooltip: 'Поиск',
+            onTap: _search,
+          ),
+        ],
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(pad, 8, pad, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (events.isEmpty)
+                    discover('Найти событие')
+                  else
+                    _Ticket(
+                      events.first,
+                      onOpen: byId[events.first.postId] == null
+                          ? null
+                          : () => Navigator.of(context).push(
+                              appRoute(
+                                context,
+                                PostDetailScreen(
+                                  post: byId[events.first.postId]!,
+                                ),
+                              ),
+                            ),
+                    ),
+                  if (events.length > 1)
+                    line('Все мои события', Icons.event_outlined, events),
+                  const SizedBox(height: 14),
+                  CampusHeading(
+                    'Мои заявки',
+                    action: 'Все · ${apps.length}',
+                    onTap: () => history('Мои заявки', apps),
+                  ),
+                  if (apps.isEmpty)
+                    Text(
+                      'Пока нет отправленных заявок',
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    )
+                  else
+                    _SubmissionCard(
+                      submission: apps.first,
+                      onTap: () => _FormsList._showAnswers(context, apps.first),
+                    ),
+                  const SizedBox(height: 14),
+                  CampusHeading(
+                    'Закладки',
+                    action: 'Все · ${ids.length}',
+                    onTap: () => _list('Закладки', const _FavoritesList()),
+                  ),
+                  if (ids.isEmpty)
+                    discover('Найти что-нибудь интересное')
+                  else if (posts.isEmpty && feed.loading)
+                    const LinearProgressIndicator()
+                  else if (posts.isEmpty)
+                    TextButton(
+                      onPressed: () =>
+                          ref.read(feedProvider.notifier).refresh(),
+                      child: const Text('Обновить закладки'),
+                    ),
+                  for (final p in posts.take(2))
+                    PostCard(
+                      post: p,
+                      onTap: () => Navigator.of(context)
+                          .push(appRoute(context, PostDetailScreen(post: p))),
+                    ),
+                  const SizedBox(height: 16),
+                  const Divider(height: 1),
+                  line('История участия', Icons.history_rounded, past),
+                  const Divider(height: 1),
+                  line('Пройденные опросы', Icons.poll_outlined, polls),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Ticket extends StatelessWidget {
+  const _Ticket(this.entry, {this.onOpen});
+  final VoidCallback? onOpen;
+  final FormSubmission entry;
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xff304fbe),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen ?? () => _FormsList._showAnswers(context, entry),
+        child: DefaultTextStyle(
+          style: const TextStyle(
+            fontFamily: 'Onest',
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
+                children: [
+                  Positioned.fill(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: campusArt('fest', fit: BoxFit.contain),
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      17,
+                      17,
+                      MediaQuery.sizeOf(context).width * .43,
+                      19,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.check_rounded,
+                              color: Color(0xffd4ffff),
+                              size: 18,
+                            ),
+                            Text(
+                              ' Я иду',
+                              style: TextStyle(color: Color(0xffd4ffff)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 9),
+                        Text(
+                          entry.title,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                            height: 1.13,
+                            letterSpacing: -.6,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < 32; i++)
+                    const Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 2),
+                        child: Divider(color: Color(0x80ffffff), height: 1),
+                      ),
+                    ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.all(15),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        [
+                          if (entry.eventDate != null)
+                            dateWithTime(entry.eventDate!),
+                          if (entry.venue != null) entry.venue!,
+                          if (entry.eventDate == null && entry.venue == null)
+                            'Регистрация подтверждена',
+                        ].join('  ·  '),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FavoritesList extends ConsumerWidget {
+  const _FavoritesList();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final ids = ref.watch(favoritesProvider);
     final feed = ref.watch(feedProvider);
     final pad = AppInsets.horizontal(MediaQuery.sizeOf(context).width);
@@ -77,7 +316,10 @@ class _FavoritesListState extends ConsumerState<_FavoritesList> {
     // Порядок «сначала недавно добавленные» и без выделения приоритетных:
     // список и так собран студентом, а модераторская метка в нём — шум.
     final byId = {for (final p in feed.posts) p.id: p};
-    final posts = [for (final id in ids) if (byId[id] != null) byId[id]!];
+    final posts = [
+      for (final id in ids)
+        if (byId[id] != null) byId[id]!,
+    ];
 
     if (posts.isEmpty) {
       return const _EmptyTab(
@@ -88,7 +330,12 @@ class _FavoritesListState extends ConsumerState<_FavoritesList> {
     }
 
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(pad, 8, pad, AppInsets.scrollBottom(context)),
+      padding: EdgeInsets.fromLTRB(
+        pad,
+        8,
+        pad,
+        AppInsets.scrollBottom(context),
+      ),
       sliver: SliverList.separated(
         itemCount: posts.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -104,19 +351,30 @@ class _FavoritesListState extends ConsumerState<_FavoritesList> {
                 color: AppColors.danger.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(AppRadius.card),
               ),
-              child: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+              child: const Icon(
+                Icons.delete_outline_rounded,
+                color: AppColors.danger,
+              ),
             ),
             onDismissed: (_) {
               ref.read(favoritesProvider.notifier).toggle(post.id);
               ref.read(metricsProvider).registerFavorite(post.id, -1);
+              AppAnalytics.event('favorite_removed', {
+                'content_type': post.type,
+                'origin': 'saved',
+              });
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: const Text('Убрано из избранного'),
+                  content: const Text('Убрано из закладок'),
                   action: SnackBarAction(
                     label: 'Вернуть',
                     onPressed: () {
                       ref.read(favoritesProvider.notifier).toggle(post.id);
                       ref.read(metricsProvider).registerFavorite(post.id, 1);
+                      AppAnalytics.event('favorite_added', {
+                        'content_type': post.type,
+                        'origin': 'saved',
+                      });
                     },
                   ),
                 ),
@@ -124,9 +382,9 @@ class _FavoritesListState extends ConsumerState<_FavoritesList> {
             },
             child: PostCard(
               post: post,
-              onTap: () => Navigator.of(context).push(
-                appRoute(context, PostDetailScreen(post: post)),
-              ),
+              onTap: () =>
+                  Navigator.of(context)
+                      .push(appRoute(context, PostDetailScreen(post: post))),
             ),
           );
         },
@@ -136,24 +394,29 @@ class _FavoritesListState extends ConsumerState<_FavoritesList> {
 }
 
 /// Вкладка «Анкеты»: история отправленных опросников (файл на устройстве).
-class _FormsList extends ConsumerWidget {
-  const _FormsList();
+class _FormsList extends StatelessWidget {
+  const _FormsList(this.submissions);
+  final List<FormSubmission> submissions;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final submissions = ref.watch(formSubmissionsProvider);
+  Widget build(BuildContext context) {
     final pad = AppInsets.horizontal(MediaQuery.sizeOf(context).width);
 
     if (submissions.isEmpty) {
       return const _EmptyTab(
         icon: Icons.assignment_outlined,
         title: 'Пока пусто',
-        text: 'Здесь появятся анкеты мероприятий,\nкоторые вы заполнили',
+        text: 'Здесь появятся записи после отправки формы',
       );
     }
 
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(pad, 8, pad, AppInsets.scrollBottom(context)),
+      padding: EdgeInsets.fromLTRB(
+        pad,
+        8,
+        pad,
+        AppInsets.scrollBottom(context),
+      ),
       sliver: SliverList.separated(
         itemCount: submissions.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -197,8 +460,9 @@ class _FormsList extends ConsumerWidget {
                   children: [
                     Text(
                       s.questionLabel(e.key),
-                      style: AppText.caption
-                          .copyWith(color: AppColors.secondaryLight),
+                      style: AppText.caption.copyWith(
+                        color: AppColors.secondaryLight,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -225,7 +489,11 @@ String _formDate(DateTime dt) =>
 
 /// Пустая вкладка: иконка + две строки.
 class _EmptyTab extends StatelessWidget {
-  const _EmptyTab({required this.icon, required this.title, required this.text});
+  const _EmptyTab({
+    required this.icon,
+    required this.title,
+    required this.text,
+  });
   final IconData icon;
   final String title;
   final String text;
@@ -240,14 +508,20 @@ class _EmptyTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 56, color: AppColors.secondaryLight.withValues(alpha: 0.6)),
+              Icon(
+                icon,
+                size: 56,
+                color: AppColors.secondaryLight.withValues(alpha: 0.6),
+              ),
               const SizedBox(height: 12),
               Text(title, style: AppText.headline),
               const SizedBox(height: 4),
               Text(
                 text,
                 textAlign: TextAlign.center,
-                style: AppText.footnote.copyWith(color: AppColors.secondaryLight),
+                style: AppText.footnote.copyWith(
+                  color: AppColors.secondaryLight,
+                ),
               ),
             ],
           ),
@@ -281,11 +555,7 @@ class _SubmissionCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.task_alt_rounded,
-                size: 28,
-                color: scheme.primary,
-              ),
+              Icon(Icons.task_alt_rounded, size: 28, color: scheme.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -301,9 +571,14 @@ class _SubmissionCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${submission.formTitle} · ${_formDate(submission.submittedAt)}',
-                      style: AppText.caption
-                          .copyWith(color: AppColors.secondaryLight),
+                      '${submission.isSurvey
+                          ? 'Ответы отправлены'
+                          : submission.registered
+                          ? 'Регистрация'
+                          : 'Заявка отправлена'} · ${_formDate(submission.submittedAt)}',
+                      style: AppText.caption.copyWith(
+                        color: AppColors.secondaryLight,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

@@ -1,3 +1,5 @@
+import 'campus.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,7 +21,11 @@ class SurveyCard extends ConsumerWidget {
     final submitted = ref.watch(hasSubmittedFormProvider(form.id));
     final opened = ref.watch(localStoreProvider).hasOpenedForm(form.id);
     return Material(
-      color: scheme.surface,
+      color: Color.alphaBlend(
+        (form.isAnonSurvey ? const Color(0xff54c7b2) : scheme.primary)
+            .withValues(alpha: .10),
+        scheme.surface,
+      ),
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -34,22 +40,19 @@ class SurveyCard extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.fact_check_outlined,
-                      color: scheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
+                  campusArt('talk', size: 48),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: FactChip('ОПРОС', color: scheme.primary),
+                      child: Text(
+                        'ОПРОС',
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                   if (form.isFinished)
@@ -88,7 +91,7 @@ class SurveyCard extends ConsumerWidget {
               ],
               const SizedBox(height: 14),
               Wrap(
-                spacing: 12,
+                spacing: 5,
                 runSpacing: 8,
                 children: [
                   FactChip(
@@ -102,13 +105,29 @@ class SurveyCard extends ConsumerWidget {
                       'до ${dateShort(form.endDate!)}',
                       icon: Icons.event_outlined,
                     ),
-                  if (submitted || opened)
+                  if (!form.isFinished && (submitted || opened))
                     _FormStatusLabel(
                       status: submitted
                           ? _FormVisitStatus.sent
                           : _FormVisitStatus.opened,
                     ),
                 ],
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  form.isFinished
+                      ? 'К итогам  →'
+                      : submitted
+                      ? (form.oneResponsePerDevice
+                            ? 'Мои ответы  →'
+                            : 'Ответить ещё раз  →')
+                      : 'Ответить  →',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
               ),
             ],
           ),

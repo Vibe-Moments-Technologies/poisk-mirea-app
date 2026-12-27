@@ -5,9 +5,9 @@ import 'providers.dart';
 
 enum AppPage {
   feed('Лента', Icons.auto_awesome_outlined, Icons.auto_awesome),
-  catalog('Каталог', Icons.library_books_outlined, Icons.library_books_rounded),
+  catalog('Поиск', Icons.search, Icons.search_rounded),
   surveys('Опросы', Icons.fact_check_outlined, Icons.fact_check_rounded),
-  saved('Сохранённое', Icons.bookmark_border, Icons.bookmark),
+  saved('Моё', Icons.bookmark_border, Icons.bookmark),
   calendar('Календарь', Icons.calendar_month_outlined, Icons.calendar_month),
   archive('Архив', Icons.history, Icons.history),
   organizations('Организации', Icons.apartment_outlined, Icons.apartment),
@@ -18,7 +18,6 @@ enum AppPage {
   final IconData icon;
   final IconData selectedIcon;
   String get dockLabel => switch (this) {
-    saved => 'Сохранено',
     organizations => 'Организ.',
     _ => label,
   };
@@ -27,7 +26,7 @@ enum AppPage {
 
 List<AppPage> normalizeDock(Iterable<String>? names) {
   final middle = <AppPage>[];
-  for (final name in names ?? ['surveys', 'catalog']) {
+  for (final name in names ?? ['surveys', 'saved']) {
     final page = AppPage.values.where((p) => p.name == name).firstOrNull;
     if (page != null &&
         !page.fixed &&
