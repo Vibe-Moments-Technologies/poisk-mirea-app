@@ -19,6 +19,11 @@ class FormSubmission {
     required this.submittedAt,
     this.kind,
     this.registered = false,
+    this.entryId = '',
+    this.receipt = '',
+    this.ticket = '',
+    this.state = '',
+    this.comment = '',
     this.eventDate,
     this.eventEnd,
     this.venue,
@@ -31,6 +36,23 @@ class FormSubmission {
   final String postId;
   final String? kind;
   final bool registered;
+  final String entryId, receipt, ticket, state, comment;
+  bool get canSync => !isSurvey && receipt.isNotEmpty && entryId.isNotEmpty;
+  bool get cancelled => state == 'cancelled';
+  String get statusLabel => switch (state) {
+    'pending' => 'На рассмотрении',
+    'approved' => 'Заявка одобрена',
+    'rejected' => 'Заявка отклонена',
+    'confirmed' => 'Вы зарегистрированы',
+    'attended' => 'Посещение отмечено',
+    'cancelled' => 'Регистрация отменена',
+    _ =>
+      isSurvey
+          ? 'Ответы отправлены'
+          : registered
+          ? 'Регистрация'
+          : 'Заявка отправлена',
+  };
   final DateTime? eventDate;
   final DateTime? eventEnd;
   final String? venue;
@@ -45,6 +67,8 @@ class FormSubmission {
       ((kind ?? '').isEmpty && postId.isEmpty);
   String get historyKey => isSurvey
       ? 'survey:$formId'
+      : entryId.isNotEmpty
+      ? '$kind:$entryId'
       : postId.isEmpty
       ? 'application:$formId'
       : postId;
@@ -60,7 +84,7 @@ class FormSubmission {
 
   /// Ответы: id шага → значение. Храним локально, чтобы раздел «Мои
   /// анкеты» показывал, ЧТО именно студент отправил — серверные ответы
-  /// закрыты даже от него самого (create-only в form_responses).
+  /// закрыты даже от него самого.
   final Map<String, dynamic> answers;
   final String? successText;
 
@@ -91,6 +115,11 @@ class FormSubmission {
     'post_id': postId,
     'kind': kind,
     'registered': registered,
+    'entryId': entryId,
+    'receipt': receipt,
+    'ticket': ticket,
+    'state': state,
+    'comment': comment,
     'event_date': eventDate?.toIso8601String(),
     'event_end': eventEnd?.toIso8601String(),
     'venue': venue,
@@ -116,6 +145,11 @@ class FormSubmission {
       postId: postId,
       kind: json['kind'] as String?,
       registered: json['registered'] == true,
+      entryId: json['entryId'] as String? ?? '',
+      receipt: json['receipt'] as String? ?? '',
+      ticket: json['ticket'] as String? ?? '',
+      state: json['state'] as String? ?? '',
+      comment: json['comment'] as String? ?? '',
       eventDate: DateTime.tryParse(json['event_date'] as String? ?? ''),
       eventEnd: DateTime.tryParse(json['event_end'] as String? ?? ''),
       venue: json['venue'] as String?,
@@ -210,14 +244,15 @@ class FormHistoryStore {
     return list;
   }
 
-  FormSubmission? forPost(String postId) => _byKey[postId];
+  FormSubmission? forPost(String postId) =>
+      all.where((s) => s.postId == postId && !s.cancelled).firstOrNull;
 
-  bool hasForPost(String postId) => _byKey.containsKey(postId);
+  bool hasForPost(String postId) => forPost(postId) != null;
 
   /// Опросы без поста (раздел «Опросы»): история по formId.
   FormSubmission? forForm(String formId) {
     for (final s in _byKey.values) {
-      if (s.formId == formId) return s;
+      if (!s.cancelled && s.formId == formId) return s;
     }
     return null;
   }

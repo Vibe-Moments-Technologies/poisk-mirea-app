@@ -346,12 +346,13 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
       const sel = eligible.find(f => f.id === current);
       respBlock.innerHTML = `
       <div class="callout" style="flex-direction:column;align-items:stretch;gap:10px">
-        <span>${isSurvey ? icon('clipboard', 18) + ' <b>Опрос</b> — студент заполнит её прямо в приложении.' : icon('clipboard', 18) + ' Студент заполнит анкету <b>прямо в приложении</b> — без перехода в браузер. Идеально для регистрации.'}</span>
+        <span>${isSurvey ? icon('clipboard', 18) + ' <b>Опрос</b> — студент заполнит её прямо в приложении.' : icon('clipboard', 18) + ' Заявки требуют решения организатора. При регистрации студент сразу получит билет.'}</span>
         <select id="form_sel">
-          <option value="">${id ? '— без анкеты —' : '— собрать новую анкету (шаг 2 после сохранения) —'}</option>
-          ${eligible.map((f) => `<option value="${f.id}" ${sel?.id === f.id ? 'selected' : ''}>${esc(f.title)}${f.is_active ? '' : ' (неактивна)'}</option>`).join('')}
+          <option value="">${id || isOrgMember ? '— без анкеты —' : '— новая заявка с отбором (шаг 2) —'}</option>
+          ${!id && !isOrgMember && contentTypes.some(t=>t.code===typeSel.value && t.section==='events')?'<option value="new-registration" '+(current==='new-registration'?'selected':'')+'>— новая регистрация с билетом (шаг 2) —</option>':''}
+          ${eligible.map((f) => `<option value="${f.id}" ${sel?.id === f.id ? 'selected' : ''}>${isSurvey?'Опрос':f.instant_registration?'Регистрация':'Заявка'} · ${esc(f.title)}${f.is_active ? '' : ' (неактивна)'}</option>`).join('')}
         </select>
-        ${sel && !sel.is_active ? `<span class="hint warn">Выбранная анкета неактивна: включите её в разделе «Заявки и опросы» — иначе опрос в приложении не откроется.</span>` : ''}
+        ${sel && !sel.is_active ? `<span class="hint warn">Выбранная анкета неактивна: включите её в соответствующем разделе — иначе опрос в приложении не откроется.</span>` : ''}
       </div>`;
       const selEl = document.getElementById('form_sel') as HTMLSelectElement;
 
@@ -399,10 +400,12 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
     let external_link = '';
     if (respMode === 'form') {
       formId = (document.getElementById('form_sel') as HTMLSelectElement)?.value || null;
+      const createTicket = formId==='new-registration';
+      if(createTicket && !isOrgMember) formId = 'PENDING';
       // Новый пост с откликом-анкетой и без выбранной готовой анкеты:
       // переходим к этапу 2 — анкета создаётся там (renderPostFormQuestions).
       // Черновик-опрос можно сохранить и без анкеты, дозаполним позже.
-      if (!asDraft && !id && !formId) {
+      if (!asDraft && !id && !isOrgMember && !formId) {
         formId = 'PENDING';
       }
     } else {
@@ -479,7 +482,7 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
       // Этап 2: новый пост с анкетой → сразу конструктор анкеты
       if (formId === 'PENDING' && recordId) {
         toast('Пост создан — теперь соберите анкету');
-        location.hash = `#/post-form-questions?post=${recordId}`;
+        location.hash = `#/post-form-questions?post=${recordId}&kind=${(document.getElementById("form_sel") as HTMLSelectElement)?.value==="new-registration"?"registration":"application"}`;
         return;
       }
       toast(asDraft ? 'Сохранено в черновики' : isOrgMember ? (id ? 'Изменения сохранены — отправлено на модерацию' : 'Отправлено на модерацию') : id ? 'Изменения сохранены' : 'Пост опубликован');

@@ -44,7 +44,9 @@ export async function renderHome(el: HTMLElement, me: ReturnType<typeof currentA
   const quickActions = [
     { title: 'Создать публикацию', text: 'Мероприятие, вакансию или опрос', href: '#/post-new', icon: 'plus', primary: true },
     ...(isStaff ? [{ title: 'Очередь модерации', text: `${queue} ${queue === 1 ? 'карточка ожидает' : 'карточек ожидают'} проверки`, href: '#/moderation', icon: 'eye', primary: false }] : []),
-    { title: 'Заявки и опросы', text: 'Опросы и формы регистрации', href: '#/forms', icon: 'clipboard', primary: false },
+    { title: 'Заявки', text: 'Рассмотрение и решения', href: '#/applications', icon: 'inbox', primary: false },
+    { title: 'Регистрации', text: 'Билеты и посещаемость', href: '#/registrations', icon: 'clipboard', primary: false },
+    ...(isStaff ? [{ title: 'Опросы', text: 'Ответы и итоги', href: '#/surveys', icon: 'chart', primary: false }] : []),
     ...(isStaff ? [{ title: 'Настройки приложения', text: 'Профиль, группы и типы публикаций', href: '#/catalogs', icon: 'settings', primary: false }] : []),
   ];
 

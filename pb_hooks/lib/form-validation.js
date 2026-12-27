@@ -28,7 +28,7 @@ function answers(raw, kind, rawAnswers) {
   const def = definition(raw, kind);
   const data = object(rawAnswers);
   if (!data || Array.isArray(data) || typeof data !== 'object') throw Error('Некорректные ответы.');
-  const allowed = {};
+  const allowed = Object.create(null);
   def.steps.forEach(step => {
     const af = step.answerFormat || {};
     if (!af.type || ['note', 'pagebreak', 'instruction'].indexOf(af.type) >= 0) return;
@@ -61,6 +61,7 @@ function answers(raw, kind, rawAnswers) {
   if (Object.keys(data).some(k => !allowed[k])) throw Error('Ответ содержит неизвестный вопрос.');
 }
 function purpose(kind, instant) {
+  if (kind === 'registration' || (kind === 'application' && instant)) return 'registration';
   if (kind === 'application' || !kind) return 'application';
   if (kind !== 'survey' && kind !== 'anon_survey') throw Error('Неизвестный тип формы.');
   if (instant) throw Error('Автоматическая регистрация недоступна для опросов.');
@@ -73,7 +74,7 @@ function checkLink(form, post, section) {
     if (post.form !== form.id || (section === 'surveys') !== (target === 'survey')) {
       throw Error('Форма не соответствует публикации.');
     }
-    if (form.instant_registration && section !== 'events') {
+    if (target === 'registration' && section !== 'events') {
       throw Error('Для вакансий и стажировок выберите заявку без автоматической регистрации.');
     }
   } else if (target !== 'survey') {

@@ -1,3 +1,4 @@
+import '../form/participation_screen.dart';
 import '../../core/widgets/post_card.dart';
 import '../../core/widgets/fact_chip.dart';
 import '../../core/widgets/campus.dart';
@@ -77,7 +78,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         : ref
               .watch(formSubmissionsProvider)
               .where(
-                (s) => s.formId == form.id && (isSurvey || s.postId == post.id),
+                (s) =>
+                    !s.cancelled &&
+                    s.formId == form.id &&
+                    (isSurvey || s.postId == post.id),
               )
               .firstOrNull;
     final filledForm = submission != null;
@@ -91,12 +95,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     // Завершённый опрос (закрыт в консоли или срок вышел): кнопка зовёт
     // посмотреть итог, а не пройти — FormScreen покажет result_text.
     final formFinished = form?.isFinished ?? false;
-    final applyLabel = isSurvey
+    final applyLabel = submission?.canSync == true
+        ? (submission!.registered ? 'Мой билет' : submission.statusLabel)
+        : isSurvey
         ? (formFinished
               ? 'Опрос завершён'
               : (filledForm ? 'Опрос пройден' : 'Пройти опрос'))
         : (formFinished
-              ? 'Приём заявок закрыт'
+              ? (form?.instantRegistration == true
+                    ? 'Регистрация закрыта'
+                    : 'Приём заявок закрыт')
               : (filledForm
                     ? (submission.registered
                           ? 'Вы зарегистрированы'
@@ -113,7 +121,9 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final urgent = urgencyLabel(post.deadline);
     final past = pastLabel(post.endDate);
     final hasAction =
-        formFinished || (post.isActual && (form != null || link.isNotEmpty));
+        submission?.canSync == true ||
+        formFinished ||
+        (post.isActual && (form != null || link.isNotEmpty));
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -261,6 +271,15 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                           if (_opening) return;
                           _opening = true;
                           try {
+                            if (submission != null && submission.canSync) {
+                              await Navigator.of(context).push(
+                                appRoute(
+                                  context,
+                                  ParticipationScreen(entry: submission),
+                                ),
+                              );
+                              return;
+                            }
                             ref
                                 .read(localStoreProvider)
                                 .markFormOpened(form.id);

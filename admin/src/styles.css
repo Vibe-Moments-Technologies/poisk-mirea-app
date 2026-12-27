@@ -1430,3 +1430,8 @@ h1 { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.02
 .photo-preview > div + div { flex: 2; }
 .photo-preview img { display: block; width: 100%; aspect-ratio: 5 / 4; object-fit: cover; border-radius: 14px; margin-bottom: 5px; }
 .photo-preview > div + div img { aspect-ratio: 16 / 9; }
+.form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:16px; }
+.flow-card { display:flex; flex-direction:column; gap:12px; overflow-wrap:anywhere; }
+.flow-card .btn { margin-top:auto; }
+.flow-review { display:grid; gap:6px; min-width:210px; }
+.tbl .scanned { outline:2px solid currentColor; outline-offset:-2px; }

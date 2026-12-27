@@ -272,7 +272,7 @@ export async function renderBanners(el: HTMLElement) {
         if (raw.toUpperCase().startsWith('#F:')) {
           link_form = raw.slice(3).toUpperCase().replace(/[^A-Z0-9]/g, '');
           if (link_form) {
-            const found = await pbList<Form>('forms', { filter: `form_id="${link_form}"`, fields: 'id,title,kind', perPage: '1' });
+            const found = await pbList<Form>('surveys', { filter: `form_id="${link_form}"`, fields: 'id,title,kind', perPage: '1' });
             if (found.items.length && !['survey','anon_survey'].includes(found.items[0].kind ?? '')) {
               err.textContent = 'Для заявки укажите номер публикации. Прямые ссылки доступны только для опросов.';
               return;
@@ -288,7 +288,7 @@ export async function renderBanners(el: HTMLElement) {
             const found = await pbList<Post>('posts', { filter: `post_id="${link_post}"`, fields: 'id,title', perPage: '1' });
             if (!found.items.length) {
               // вдруг это ID анкеты без префикса? Подскажем формат.
-              const maybeForm = await pbList<Form>('forms', { filter: `form_id="${link_post}"`, fields: 'id,title', perPage: '1' });
+              const maybeForm = await pbList<Form>('surveys', { filter: `form_id="${link_post}"`, fields: 'id,title', perPage: '1' });
               err.textContent = maybeForm.items.length
                 ? `#${link_post} — это анкета. Для ссылки на неё пишите #F:${link_post}.`
                 : `Поста с номером #${link_post} не существует — проверьте #ID в разделе «Посты».`;

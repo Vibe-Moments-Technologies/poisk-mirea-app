@@ -44,6 +44,7 @@ class FormView extends ConsumerStatefulWidget {
     required this.onSubmit,
     this.submitting = false,
     this.responsesCount,
+    this.capacity=0,
     this.studentPrefill = const {},
   });
 
@@ -59,6 +60,18 @@ class FormView extends ConsumerStatefulWidget {
   /// Сколько студентов уже заполнили анкету — подпись ПОД кнопкой
   /// отправки. null = неизвестно (офлайн): подпись скрыта.
   final int? responsesCount;
+  final int capacity;
+  bool get full => capacity > 0 && (responsesCount ?? 0) >= capacity;
+
+  String get countLabel {
+    if (capacity > 0) {
+      final free = (capacity - responsesCount!).clamp(0, capacity);
+      return 'Свободно мест: $free из $capacity';
+    }
+    if (form.isSurveyKind) return 'Уже прошли: $responsesCount';
+    if (form.instantRegistration) return 'Участников: $responsesCount';
+    return 'Заявок: $responsesCount';
+  }
 
   /// Значения полей профиля для шагов student: {'fio': '…', …}.
   /// Пустое = профиль пуст, поля вводятся руками.
@@ -312,7 +325,7 @@ class _FormViewState extends ConsumerState<FormView> {
                   child: FilledButton(
                     onPressed: (_isLastPage
                             ? _allFilled
-                            : _pageFilled) && !widget.submitting
+                            : _pageFilled) && !widget.submitting && !widget.full
                         ? (_isLastPage ? _submit : _nextPage)
                         : null,
                     style: FilledButton.styleFrom(
@@ -328,10 +341,10 @@ class _FormViewState extends ConsumerState<FormView> {
                             child:
                                 CircularProgressIndicator(strokeWidth: 2.4),
                           )
-                        : Text(_isLastPage ? widget.form.submitLabel : 'Далее'),
+                        : Text(widget.full?'Нет мест':_isLastPage ? widget.form.submitLabel : 'Далее'),
                   ),
                 ),
-                if (widget.responsesCount != null && _isLastPage) ...[
+                if (widget.responsesCount != null && (_isLastPage || widget.capacity>0)) ...[
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -340,7 +353,7 @@ class _FormViewState extends ConsumerState<FormView> {
                           size: 13, color: AppColors.secondaryLight),
                       const SizedBox(width: 4),
                       Text(
-                        'Уже прошли: ${widget.responsesCount}',
+                        widget.countLabel,
                         style: AppText.caption
                             .copyWith(color: AppColors.secondaryLight),
                       ),

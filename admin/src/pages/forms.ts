@@ -1,3 +1,5 @@
+import {currentAdmin} from '../auth';
+import {domain, domains, entries, states, type Domain} from '../participation';
 import { formTemplates, instantiateTemplate } from '../form-templates';
 import { profileFields } from '../product-schema';
 import { pb, pbList, pbCreate, pbUpdate, pbDelete, fileUrl, pbUid } from '../pb';
@@ -41,7 +43,8 @@ export function formState(f: Form, now = Date.now()): 'active' | 'closed' | 'exp
 // anon_survey  — анонимный опрос: без вопросов о студенте, метка «анонимный»
 // application  — анкета-заявка: кнопка «Заполнить анкету» в карточке мероприятия
 const FORM_KINDS: Record<string, { label: string; sub: string }> = {
-  application: { label: 'Анкета-заявка', sub: 'Регистрация или заявка на участие: открывается кнопкой из карточки поста. Можно запросить данные из профиля студента.' },
+  registration: {label:'Регистрация',sub:'После отправки участник получит билет с QR-кодом.'},
+  application: {label:'Заявка',sub:'Студент отправит заявку на рассмотрение.'},
   survey: { label: 'Опрос', sub: 'Голосование или обратная связь: живёт в разделе опросов без карточки поста. Можно запросить данные из профиля.' },
   anon_survey: { label: 'Анонимный опрос', sub: 'Без данных студента: вопросы о профиле недоступны, в приложении метка «анонимный».' },
 };
@@ -206,83 +209,69 @@ const slug = (t: string) =>
 
 // ---- Список анкет ----
 
-export async function renderForms(el: HTMLElement, surveys = false) {
-  el.innerHTML = `<div class="row-between"><h2>Заявки и опросы</h2></div>${skeletonTable(3)}`;
-
-  let all: Form[] = [];
-  let counts = new Map<string, number>();
+export async function renderForms(el: HTMLElement, key: Domain = 'application') {
+  const view=domains[key];
+  const surveys=key==='survey';
+  const staff=currentAdmin()?.isStaff;
+  el.innerHTML=skeletonTable(3);
   try {
-    const [f, r] = await Promise.all([
-      pbList<Form>('forms', {}),
-      pbList<FormResponse>('form_responses', { fields: 'form' }),
+    const [list,rows]=await Promise.all([
+      pbList<Form>(view.source,{sort:'-is_active,title'}),
+      entries(view.table,{fields:'form,state,post'}),
     ]);
-    all = f.items.sort((a, b) => a.title.localeCompare(b.title));
-    for (const x of r.items) counts.set(x.form, (counts.get(x.form) ?? 0) + 1);
-  } catch (e) {
-    el.innerHTML = `<div class="row-between"><h2>Заявки и опросы</h2></div><div class="error">${esc((e as Error).message)}</div>`;
-    return;
-  }
-
-  const paint = () => {
-    const forms = all.filter(f => (f.kind === 'survey' || f.kind === 'anon_survey') === surveys);
-    el.innerHTML = `<div class="row-between"><h2>Заявки и опросы</h2>
-      <div class="row"><button id="applications" class="btn auto ${surveys ? '' : 'btn-primary'}" aria-pressed="${!surveys}">Заявки</button>
-      <button id="surveys" class="btn auto ${surveys ? 'btn-primary' : ''}" aria-pressed="${surveys}">Опросы</button></div></div>
-    <p class="muted">${surveys ? 'Самостоятельные опросы открываются в разделе «Опросы».' : 'Формы заявок и регистрации открываются из публикаций. Сначала создайте форму, затем выберите её при редактировании публикации.'}</p>
-    ${
-      forms.length === 0
-        ? emptyState(surveys ? 'Опросов пока нет' : 'Заявок пока нет', 'Добавьте первую форму кнопкой ниже.')
-        : `<table class="tbl"><thead><tr><th></th><th>Анкета</th><th>Вопросов</th><th style="text-align:right">Ответов</th><th></th></tr></thead><tbody>
-    ${forms
-      .map((f) => {
-        const steps = fromDefinition(f.definition);
-        return `<tr>
-        <td><div class="thumb empty">${icon('clipboard', 20)}</div></td>
-        <td><a class="lnk" href="#/form?id=${f.id}"><b>${esc(f.title)}</b></a>
-          <div class="muted">${esc(f.success_text ?? '')}</div>
-          <div style="margin-top:4px">${f.form_id ? `<span class="pid">#${esc(f.form_id)}</span>` : ''}${f.kind === 'anon_survey' ? '<span class="badge">анонимный опрос</span>' : f.kind === 'survey' ? '<span class="badge">опрос</span>' : f.instant_registration ? '<span class="badge">регистрация</span>' : '<span class="badge">заявка</span>'}${f.one_response_per_device ? ' <span class="badge">один ответ с устройства</span>' : ''}${formState(f) === 'closed' ? ' <span class="badge">приём закрыт</span>' : formState(f) === 'expired' ? ' <span class="badge">срок прошёл — в архиве</span>' : ''}</div></td>
-        <td class="muted">${steps.length}</td>
-        <td class="count-nums">${counts.get(f.id) ?? 0}</td>
-        <td><button class="iconbtn" title="Действия" data-menu="${f.id}" aria-label="Действия с анкетой">${icon('dots')}</button></td></tr>`;
-      })
-      .join('')}
-    </tbody></table>`
-    }
-    <div class="row" style="margin-top:16px"><button class="btn btn-primary auto" id="f-new">${icon('plus', 16)} ${surveys ? 'Новый опрос' : 'Новая заявка'}</button></div>`;
-
-    document.getElementById('applications')!.onclick = () => { surveys = false; paint(); };
-    document.getElementById('surveys')!.onclick = () => { surveys = true; paint(); };
-    document.getElementById('f-new')!.onclick = () => editForm(el, null, () => renderForms(el, surveys), false, surveys ? 'survey' : 'application');
-
+    const forms=list.items;
+    const metrics=(f:Form)=>{
+      const records=rows.filter(r=>r.form===f.id);
+      if(surveys) return records.length+' '+plural(records.length,'ответ','ответа','ответов');
+      if(key==='application') return records.filter(r=>r.state==='pending').length+' на рассмотрении · '+records.length+' всего';
+      return records.filter(r=>r.state!=='cancelled').length+' участников · '+records.filter(r=>r.state==='attended').length+' посетили';
+    };
+    el.innerHTML=`<div class="row-between"><h2>${view.title}</h2>
+      ${staff?`<button class="btn btn-primary auto" id="f-new">${icon('plus',16)} ${view.create}</button>`:''}</div>
+      <p class="muted">${view.hint}</p>
+      ${!forms.length ? emptyState('Пока пусто',staff?'Создайте первую форму.':'Формы создаёт модератор.') :
+      `<div class="form-grid">${forms.map(f=>{
+        const url='#/form?id='+f.id+'&section='+key+'s';
+        const active=f.is_active&&formState(f)==='active';
+        return `<article class="card flow-card">
+          <div class="row-between"><span class="badge">${active?'Открыто':!f.is_active?'Черновик':'Завершено'}</span>
+          ${staff?`<button class="iconbtn" data-menu="${f.id}" aria-label="Действия с формой">${icon('dots')}</button>`:''}</div>
+          <a class="lnk" href="${url}"><b>${esc(f.title)}</b></a>
+          <div class="muted">${f.form_id?'#'+esc(f.form_id)+' · ':''}${f.kind==='anon_survey'?'Анонимно · ':''}${fromDefinition(f.definition).length} шагов${key==='registration'?' · '+(f.capacity?f.capacity+' мест на событие':'Без лимита'):''}</div>
+          <div>${metrics(f)}</div>
+          <a class="btn" href="${url}&sub=${surveys?'analytics':'answers'}">${view.action} →</a>
+        </article>`;
+      }).join('')}</div>`}`;
+    document.getElementById('f-new')?.addEventListener('click',()=>editForm(el,null,()=>renderForms(el,key),false,key));
     el.querySelectorAll<HTMLButtonElement>('[data-menu]').forEach((b) => {
       b.onclick = (e) => {
         e.stopPropagation();
         closeMenu();
         const f = forms.find((x) => x.id === b.dataset.menu)!;
         openMenu(b, [
-          { label: 'Редактировать', icon: 'pencil', action: () => editForm(el, f, () => renderForms(el, surveys)) },
+          { label: 'Редактировать', icon: 'pencil', action: () => editForm(el, f, () => renderForms(el, key)) },
           { label: 'Ответы', icon: 'inbox', action: () => { location.hash = `#/form-responses?id=${f.id}`; } },
           f.status === 'closed'
             ? { label: surveys ? 'Возобновить опрос' : 'Возобновить приём', icon: 'send', action: async () => {
                 try {
-                  await pbUpdate('forms', f.id, { status: 'active' });
+                  await pbUpdate(view.source, f.id, { status: 'active' });
                   toast('Приём открыт');
-                  await renderForms(el, surveys);
+                  await renderForms(el, key);
                 } catch (er) {
                   toast((er as Error).message, 'error');
                 }
               } }
-            : { label: surveys ? 'Завершить и подвести итог' : 'Закрыть приём заявок', icon: 'check', action: async () => {
+            : { label: surveys ? 'Завершить и подвести итог' : 'Закрыть приём', icon: 'check', action: async () => {
                 const ok = await confirmDialog({
-                  title: surveys ? 'Завершить опрос?' : 'Закрыть приём заявок?',
-                  message: !surveys ? 'Новые заявки не будут приниматься.' : 'Отвечать на опрос станет нельзя — вместо формы приложение покажет текст итога. Итог можно указать в редакторе, возобновить опрос — из меню.',
+                  title: surveys ? 'Завершить опрос?' : 'Закрыть приём?',
+                  message: !surveys ? 'Участники больше не смогут отправить форму.' : 'Отвечать на опрос станет нельзя — вместо формы приложение покажет текст итога. Итог можно указать в редакторе, возобновить опрос — из меню.',
                   confirmText: 'Завершить',
                 });
                 if (!ok) return;
                 try {
-                  await pbUpdate('forms', f.id, { status: 'closed' });
+                  await pbUpdate(view.source, f.id, { status: 'closed' });
                   toast('Приём завершён');
-                  await renderForms(el, surveys);
+                  await renderForms(el, key);
                 } catch (er) {
                   toast((er as Error).message, 'error');
                 }
@@ -290,15 +279,15 @@ export async function renderForms(el: HTMLElement, surveys = false) {
           { label: 'Удалить', icon: 'trash', danger: true, action: async () => {
             const ok = await confirmDialog({
               title: 'Удалить анкету?',
-              message: `«${f.title}» будет удалена. Ответы останутся в базе, но потеряют связь с ней. Посты, где она использовалась, останутся без анкеты.`,
+              message: `«${f.title}» будет удалена. Удаление доступно только для форм без ответов и связанных публикаций.`,
               confirmText: 'Удалить',
               danger: true,
             });
             if (!ok) return;
             try {
-              await pbDelete('forms', f.id);
+              await pbDelete(view.source, f.id);
               toast('Анкета удалена');
-              await renderForms(el, surveys);
+              await renderForms(el, key);
             } catch (er) {
               toast((er as Error).message, 'error');
             }
@@ -306,9 +295,8 @@ export async function renderForms(el: HTMLElement, surveys = false) {
         ]);
       };
     });
-  };
-
-  paint();
+  }
+  catch(e){el.innerHTML='<div class="error">'+esc((e as Error).message)+'</div>';}
 }
 
 // ---- Этап 2 мастера поста: анкета только что созданного поста ----
@@ -321,14 +309,17 @@ export async function renderPostFormQuestions(el: HTMLElement, postId: string) {
   let form: Form | null = null;
   if (post.form) {
     try {
-      form = await pb<Form>(`/api/collections/forms/records/${post.form}`);
+      const index = await pb<Form>(`/api/collections/forms/records/${post.form}`);
+      form = await pb<Form>(`/api/collections/${domains[domain(index)].source}/records/${post.form}`);
     } catch {
-      form = null;
+      el.textContent = 'Не удалось загрузить форму. Обновите страницу.';
+      return;
     }
   }
   if (!form) {
-    form = await pbCreate<Form>('forms', {
-      kind: post.type === 'survey' ? 'survey' : 'application',
+    const kind = post.type==='survey' ? 'survey' : new URLSearchParams(location.hash.split('?')[1]).get('kind')==='registration' ? 'registration' : 'application';
+    form = await pbCreate<Form>(domains[kind].source, {
+      kind,form_id:await generateFormId(),
       title: `Анкета: ${post.title}`.slice(0, 100),
       success_text: 'Спасибо! Ваш ответ записан.',
       is_active: false,
@@ -339,14 +330,14 @@ export async function renderPostFormQuestions(el: HTMLElement, postId: string) {
 
   const wrap = document.createElement('div');
   el.innerHTML = `<div class="row-between"><h2>Шаг 2 из 2 — анкета поста «${esc(post.title)}»</h2></div>
-    <div class="callout">${icon('info', 18)}<span>Соберите вопросы: студент пройдёт их прямо в приложении, ответы будут в разделе «Заявки и опросы → Ответы». Анкета станет активной после кнопки «Готово».</span></div>
+    <div class="callout">${icon('info', 18)}<span>Соберите вопросы: студент пройдёт их прямо в приложении, ответы будут в соответствующем разделе консоли. Анкета станет активной после кнопки «Готово».</span></div>
     <div id="pfq-host"></div>`;
   const host = document.getElementById('pfq-host')!;
   host.appendChild(wrap);
 
   await editForm(wrap, form, async () => {
     // Готово: активируем анкету и возвращаемся к посту
-    await pbUpdate('forms', form.id, { is_active: true });
+    await pbUpdate(domains[domain(form)].source, form.id, { is_active: true });
     toast('Анкета активирована — пост готов');
     location.hash = `#/post?id=${post.id}`;
   }, true);
@@ -357,7 +348,8 @@ export async function renderPostFormQuestions(el: HTMLElement, postId: string) {
 // кнопка «Готово» (анкету активирует вызывающий через done()).
 async function editForm(el: HTMLElement, form: Form | null, done: () => void, compact = false, initialKind = 'application') {
   const purpose = form?.kind || initialKind;
-  const application = purpose === 'application';
+  const key=domain({kind:purpose});
+  const view=domains[key];
   const availableTemplates = {...formTemplates};
   let templatesAvailable = true;
   try {
@@ -369,27 +361,25 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
 
   const paint = () => {
     el.innerHTML = `
-    <div class="row-between"><h2>${compact ? 'Вопросы анкеты' : form ? 'Редактировать форму' : application ? 'Новая заявка' : 'Новый опрос'}</h2>
+    <div class="row-between"><h2>${compact ? 'Вопросы анкеты' : form ? 'Редактировать форму' : view.create}</h2>
       <div class="acts">
-        ${compact ? '' : `<a class="btn" href="#/forms">${icon('restore', 16)} Назад</a>`}
+        ${compact ? '' : `<a class="btn" href="#/${key}s">${icon('restore', 16)} Назад</a>`}
         <button class="btn" id="f-cancel">${compact ? 'Пропустить' : 'Отмена'}</button>
         <button class="btn btn-primary auto" id="f-save">${icon('check', 16)} ${compact ? 'Готово' : 'Сохранить'}</button>
       </div></div>
     <form id="ff" class="form">
       ${compact ? '' : `<label>Заголовок анкеты*<input id="f-title" value="${esc(form?.title ?? '')}" /></label>
-      <label>Тип формы<select id="f-kind">${Object.entries(FORM_KINDS).filter(([k]) => (k === "application") === application).map(([k, v]) => `<option value="${k}" ${purpose === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
+      <label>Тип формы<select id="f-kind">${Object.entries(FORM_KINDS).filter(([k]) => k===purpose||(!form && key==='survey' && domain({kind:k})==='survey')).map(([k, v]) => `<option value="${k}" ${purpose === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
         <span class="hint" id="f-kind-hint">${esc(FORM_KINDS[purpose]?.sub ?? '')}</span></label>
       <label>Текст после отправки<input id="f-success" value="${esc(form?.success_text ?? '')}" placeholder="Мы свяжемся с вами…" /></label>
       <label class="row-inline"><input id="f-active" type="checkbox" ${form ? (form.is_active ? 'checked' : '') : 'checked'} /> Активна (видна в приложении)</label>
-      <label class="row-inline"><input id="f-once" type="checkbox" ${form?.one_response_per_device ? 'checked' : ''} /> Один ответ с устройства</label>
-      ${application ? `<label class="row-inline"><input id="f-instant" type="checkbox" ${form?.instant_registration ? 'checked' : ''} /> Сразу подтверждать регистрацию на событие</label>
-      <p class="hint">После отправки в «Моё» появится билет. Оставьте выключенным для заявок с отбором, стажировок и вакансий.</p>` : ''}
-      <div id="f-survey-block" style="display:${purpose === 'application' ? 'none' : ''}">
+      <label class="row-inline"><input id="f-once" type="checkbox" ${key==='registration'?'checked disabled':''} ${form?.one_response_per_device ? 'checked' : ''} /> Один ответ с устройства</label>
+      <div id="f-survey-block" style="display:${key==='survey'?'':'none'}">
         <div class="fsec"><div class="fs-title">Карточка опроса</div>
           <label>Автор (кто проводит опрос)<input id="f-author" value="${esc(form?.author_name ?? '')}" placeholder="Например: Карьерный центр РТУ МИРЭА" />
             <span class="hint">Показывается в карточке опроса вместо организации.</span></label>
           <label>Картинка в ленте (jpg/png/webp) — можно перетащить файл сюда<input id="f-image" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" /></label>
-          ${form?.image ? `<img class="cover-prev" src="${esc(fileUrl('forms', form.id, form.image) ?? '')}" />` : ''}
+          ${form?.image ? `<img class="cover-prev" src="${esc(fileUrl('surveys', form.id, form.image) ?? '')}" />` : ''}
           <span class="hint">Без картинки приложение покажет свою заглушку для опросов.</span>
         </div>
       </div>
@@ -401,6 +391,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
           <label>Сообщение после закрытия<textarea id="f-result" rows="3" placeholder="Спасибо! Победило название «Полёт». Итоги: 42% голосов…">${esc(form?.result_text ?? '')}</textarea></label>
         </div>
       </div>`}
+      ${key==='registration'?`<label>Мест на одно событие<input type="number" step="1" min="0" max="1000000" id="f-capacity" value="${form?.capacity??0}"/><span class="hint">0 — без ограничения. Каждый участник получает один билет.</span></label>`:''}
       <fieldset><legend>Вопросы</legend>
         <label>Добавить готовый набор вопросов<select id="f-template"><option value="">Выберите шаблон</option>${Object.entries(availableTemplates).map(([key,t]) => `<option value="${key}">${esc(t.title)}</option>`).join('')}</select></label>
         <button class="btn" id="f-apply-template" type="button">Добавить вопросы шаблона</button>
@@ -422,7 +413,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
         const h = document.getElementById('f-kind-hint');
         if (h) h.textContent = FORM_KINDS[kindSel.value]?.sub ?? '';
         const sb = document.getElementById('f-survey-block');
-        if (sb) sb.style.display = kindSel.value === 'application' ? 'none' : '';
+        if (sb) sb.style.display = key==='survey'?'':'none';
       };
     const closedChk = document.getElementById('f-closed') as HTMLInputElement | null;
     if (closedChk)
@@ -829,15 +820,20 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
           const resEl = document.getElementById('f-result') as HTMLTextAreaElement | null;
           const authEl = document.getElementById('f-author') as HTMLInputElement | null;
           return {
-            instant_registration: kind === 'application' && !!document.querySelector<HTMLInputElement>('#f-instant')?.checked,
             author_name: authEl ? authEl.value.trim() : '',
             end_date: endEl && endEl.value ? new Date(endEl.value + 'T23:59:59.000Z').toISOString() : '',
             status: closedEl && closedEl.checked ? 'closed' : 'active',
             result_text: resEl ? resEl.value.trim() : '',
           };
         };
+        const capacity = document.getElementById('f-capacity') as HTMLInputElement | null;
+        if(capacity && (!capacity.reportValidity() || capacity.value==='')){
+          err.textContent='Укажите количество мест или 0 для регистрации без ограничений.';
+          return;
+        }
+        const seats = capacity?{capacity:Number(capacity.value)}:{};
         if (form) {
-          const payload: Record<string, unknown> = { definition: toDefinition(form.id, steps) };
+          const payload: Record<string, unknown> = { definition: toDefinition(form.id, steps),...seats };
           if (!compact) {
             const title = (document.getElementById('f-title') as HTMLInputElement).value.trim();
             if (!title) {
@@ -851,7 +847,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
             payload.one_response_per_device = (document.getElementById('f-once') as HTMLInputElement).checked;
             Object.assign(payload, surveyFields());
           }
-          await pbUpdate('forms', form.id, payload);
+          await pbUpdate(view.source, form.id, payload);
           await uploadFormImage(form.id);
         } else if (!compact) {
           const title = (document.getElementById('f-title') as HTMLInputElement).value.trim();
@@ -859,7 +855,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
             err.textContent = 'Укажите заголовок.';
             return;
           }
-          const created = await pbCreate<Form>('forms', {
+          const created = await pbCreate<Form>(view.source, {
             title,
             kind,
             form_id: await generateFormId(),
@@ -867,7 +863,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
             is_active: (document.getElementById('f-active') as HTMLInputElement).checked,
             one_response_per_device: (document.getElementById('f-once') as HTMLInputElement).checked,
             definition: toDefinition('', steps),
-            ...surveyFields(),
+            ...surveyFields(),...seats,
           });
           await uploadFormImage(created.id);
         } else {
@@ -888,7 +884,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
     if (!file || file.size === 0) return;
     const mf = new FormData();
     mf.append('image', await compressImage(file));
-    await pbUpdate('forms', formId, mf);
+    await pbUpdate('surveys', formId, mf);
   };
 
   // ИИ-помощник анкеты: JSON приходит из глобальной панели (кнопка в шапке).
@@ -939,13 +935,15 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
   let postTitles: Map<string, string> = new Map();
   let linkedPosts: Post[] = [];
   try {
+    const index=await pb<Form>('/api/collections/forms/records/'+formId);
+    const view=domains[domain(index)];
     const [f, r, p] = await Promise.all([
-      pb<Form>(`/api/collections/forms/records/${formId}`),
-      pbList<FormResponse>('form_responses', { filter: `form="${formId}"` }),
+      pb<Form>('/api/collections/'+view.source+'/records/'+formId),
+      entries(view.table, { filter: `form="${formId}"` }),
       pbList<Post>('posts', { fields: 'id,title,form,status' }),
     ]);
     form = f;
-    responses = r.items;
+    responses = r;
     postTitles = new Map(p.items.map((x) => [x.id, x.title]));
     linkedPosts = p.items.filter((x) => x.form === formId);
   } catch (e) {
@@ -953,6 +951,8 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
     return;
   }
 
+  const key=domain(form);
+  const view=domains[key];
   const allSteps = fromDefinition(form.definition ?? null);
   const steps = allSteps.filter((s) => s.type !== 'instruction' && s.type !== 'note' && s.type !== 'pagebreak');
   const postTitle = (id: string) => postTitles.get(id) ?? id;
@@ -1029,12 +1029,12 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
 
   const csv = async () => {
     const poll = form.kind==='anon_survey' || form.kind==='survey';
-    const cols = [...(form.kind==='anon_survey'?[]:['device']), ...(poll?[]:['post','registered']), ...steps.map((s) => s.id)];
-    const escCsv = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const cols = ['Дата',...(poll?[]:['Публикация','Статус','Комментарий']), ...steps.map(s=>s.text)];
+    const escCsv = (v:string) => '"' + (/^\s*[=+@-]/.test(v)?"'":"") + v.replace(/"/g,'""') + '"';
     const lines = [cols.map(escCsv).join(';')];
     for (const r of responses) {
       const a = r.answers ?? {};
-      lines.push([...(form.kind==='anon_survey'?[]:[r.device_id ?? '']), ...(poll?[]:[r.post ? postTitle(r.post) : '',r.registered?'Да':'Нет']), ...steps.map((s) => fmtAnswer(a[s.id]))].map(escCsv).join(';'));
+      lines.push([r.created,...(poll?[]:[r.post?postTitle(r.post):'',states[r.state??'']??'',r.comment??'']), ...steps.map((s) => fmtAnswer(a[s.id]))].map(escCsv).join(';'));
     }
     const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     // Показываем нативный диалог «Сохранить как» — файл точно попадёт в
@@ -1074,22 +1074,23 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
   // ---- Шапка: назад (слева), редактировать, экспорт ----
   el.innerHTML = `
     <div class="row-between">
-      <button class="btn" id="back">${icon('restore', 16)} Назад к анкетам</button>
+      <button class="btn" id="back">${icon('restore', 16)} ${view.title}</button>
       <div class="acts">
-        <button class="btn" id="f-edit">${icon('pencil', 16)} Редактировать</button>
+        <button class="btn" id="f-edit" ${currentAdmin()?.isStaff?'':'hidden'}>${icon('pencil', 16)} Редактировать</button>
         ${responses.length ? `<button class="btn" id="csv">${icon('download', 16)} CSV (Excel)</button>` : ''}
       </div>
     </div>
     <div class="tabs">
       <button class="tab${sub === 'info' ? ' on' : ''}" data-sub="info">Инфо и статистика</button>
       <button class="tab${sub === 'analytics' ? ' on' : ''}" data-sub="analytics">Аналитика</button>
-      <button class="tab${sub === 'answers' ? ' on' : ''}" data-sub="answers">Все ответы</button>
+      <button class="tab${sub === 'answers' ? ' on' : ''}" data-sub="answers">${view.action}</button>
     </div>
     <div id="form-sub"></div>`;
 
-  document.getElementById('back')!.onclick = () => (location.hash = '#/forms');
+  document.getElementById('back')!.onclick = () => (location.hash = '#/'+key+'s');
   document.getElementById('csv')?.addEventListener('click', csv);
-  document.getElementById('f-edit')!.onclick = () => editForm(el, form, () => void renderFormPage(el, formId, 'info'));
+  if(!currentAdmin()?.isStaff) document.getElementById('f-edit')!.remove();
+  else document.getElementById('f-edit')!.onclick = () => editForm(el, form, () => void renderFormPage(el, formId, 'info'));
   el.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((b) => {
     b.onclick = () => void renderFormPage(el, formId, b.dataset.sub);
   });
@@ -1101,7 +1102,7 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
       <div class="kpis">
         <div class="kpi"><div class="kpi-n">${responses.length}</div><div class="kpi-l">${plural(responses.length, 'ответ', 'ответа', 'ответов')}</div></div>
         <div class="kpi"><div class="kpi-n">${steps.length}</div><div class="kpi-l">${plural(steps.length, 'вопрос', 'вопроса', 'вопросов')}</div></div>
-        ${form.kind==='anon_survey'?'':`<div class="kpi"><div class="kpi-n">${new Set(responses.map((r) => r.device_id)).size}</div><div class="kpi-l">уникальных устройств</div></div>`}
+        ${key==='registration'?`<div class="kpi"><div class="kpi-n">${responses.filter(r=>r.state==='attended').length}</div><div class="kpi-l">посетили</div></div>`:''}
         <div class="kpi"><div class="kpi-n">${linkedPosts.length}</div><div class="kpi-l">привязанных ${plural(linkedPosts.length, 'поста', 'постов', 'постов')}</div></div>
       </div>
       <dl class="pv-dl">
@@ -1113,7 +1114,7 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
         ${formState(form) === 'closed' ? `<dt>Итог</dt><dd>${esc(form.result_text || '—')}</dd>` : ''}
         <dt>Один ответ с устройства</dt><dd>${form.one_response_per_device ? 'да' : 'нет'}</dd>
         <dt>Текст после отправки</dt><dd>${esc(form.success_text || '—')}</dd>
-        ${form.image ? `<dt>Картинка</dt><dd><img class="cover-prev" style="max-width:160px" src="${esc(fileUrl('forms', form.id, form.image) ?? '')}" alt="" /></dd>` : ''}
+        ${form.image ? `<dt>Картинка</dt><dd><img class="cover-prev" style="max-width:160px" src="${esc(fileUrl('surveys', form.id, form.image) ?? '')}" alt="" /></dd>` : ''}
         ${linkedPosts.length ? `<dt>Посты</dt><dd>${linkedPosts.map((p) => `<a class="lnk" href="#/post?id=${p.id}">${esc(p.title)}</a>`).join('<br>')}</dd>` : ''}
       </dl>
       <h3 class="sec">Вопросы анкеты</h3>
@@ -1123,23 +1124,70 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
       ? `<div class="qalist">${steps.map(questionAnalytics).join('')}</div>`
       : emptyState('Ответов пока нет', 'Как только студенты заполнят анкету в приложении, здесь появятся графики.');
   } else {
-    host.innerHTML = responses.length
-      ? `<div class="tbl-wrap"><table class="tbl"><thead><tr>
-        ${form.kind==='anon_survey'?'':'<th>Устройство</th>'}${form.kind==='survey'||form.kind==='anon_survey'?'':'<th>Публикация</th><th>Регистрация</th>'}
-        ${steps.map((s) => `<th>${esc(s.text)}</th>`).join('')}
-      </tr></thead><tbody>
-      ${responses
-        .map((r) => {
-          const a = r.answers ?? {};
-          return `<tr>
-            ${form.kind==='anon_survey'?'':`<td class="muted" style="font-family:ui-monospace,Consolas,monospace;font-size:12px">${esc((r.device_id ?? '').slice(0, 10))}…</td>`}
-            ${form.kind==='survey'||form.kind==='anon_survey'?'':`<td class="muted">${esc(r.post ? postTitle(r.post) : '—')}</td><td>${r.registered?'Подтверждена':'—'}</td>`}
-            ${steps.map((s) => `<td>${esc(fmtAnswer(a[s.id]))}</td>`).join('')}
-          </tr>`;
-        })
-        .join('')}
-      </tbody></table></div>`
-      : emptyState('Ответов пока нет', 'Таблица заполнится после первых ответов из приложения.');
+    const qr=new URLSearchParams(location.hash.split('?')[1]).get('ticket');
+    const actions = (r:FormResponse) => {
+      if(key==='survey') return '';
+      const state=esc(states[r.state??'']??'');
+      if(key==='registration') return `<td><span class="badge">${state}</span>
+        ${r.state==='confirmed'?`<button class="btn auto" data-scan="${r.id}">Отметить вход</button>`:''}
+        </td>`;
+      return `<td><div class="flow-review">
+        <select aria-label="Решение">${['pending','approved','rejected'].map(s=>`<option value="${s}" ${r.state===s?'selected':''}>${states[s]}</option>`).join('')}</select>
+        <textarea rows="2" placeholder="Комментарий студенту" maxlength="1000">${esc(r.comment||'')}</textarea>
+        <button class="btn auto" data-review="${r.id}">Сохранить</button>
+      </div></td>`;
+    };
+    host.innerHTML=responses.length?`<div class="row-between">
+      <input type="search" id="entry-search" placeholder="Найти по ответу или публикации" aria-label="Найти ответ"/>
+      ${key!=='survey'?`<select id="entry-state" aria-label="Статус"><option value="">Все статусы</option>${(key==='registration'?['confirmed','attended','cancelled']:['pending','approved','rejected']).map(s=>`<option value="${s}">${states[s]}</option>`).join('')}</select>`:''}
+    </div><div class="tbl-wrap"><table class="tbl"><thead><tr>
+      <th>Дата</th>${key==='survey'?'':'<th>Публикация</th><th>Статус</th>'}
+      ${steps.map(s=>`<th>${esc(s.text)}</th>`).join('')}
+    </tr></thead><tbody>${responses.map(r=>`<tr data-entry="${r.id}" data-state="${r.state??''}">
+      <td>${esc(fmtDate(r.created))}</td>
+      ${key==='survey'?'':`<td>${esc(postTitle(r.post))}</td>`}${actions(r)}
+      ${steps.map(s=>`<td>${esc(fmtAnswer(r.answers?.[s.id]))}</td>`).join('')}
+    </tr>`).join('')}</tbody></table></div>`:emptyState('Записей пока нет','Здесь появятся данные после первой отправки.');
+    if(key==='registration' && qr){
+      const match=responses.find(r=>r.ticket===qr);
+      const note=document.createElement('p');
+      note.className='callout';
+      note.textContent=!match?'Билет не найден или недоступен.': match.state!=='confirmed'?states[match.state!]:'Билет найден. Проверьте участника и подтвердите вход.';
+      host.prepend(note);
+    }
+    const search=host.querySelector<HTMLInputElement>('#entry-search');
+    const state=host.querySelector<HTMLSelectElement>('#entry-state');
+    const filter=()=>host.querySelectorAll<HTMLTableRowElement>('[data-entry]').forEach(row=>{
+      row.hidden=!!(state?.value&&state.value!==row.dataset.state)||!(row.textContent||'').toLowerCase().includes(search?.value.trim().toLowerCase()||'');
+    });
+    search?.addEventListener('input',filter);
+    state?.addEventListener('change',filter);
+    for(const button of host.querySelectorAll<HTMLButtonElement>('[data-review],[data-scan]')){
+      const row=button.closest('tr')!;
+      const item=responses.find(r=>r.id===row.dataset.entry)!;
+      if(qr && qr===item.ticket){row.classList.add('scanned');row.scrollIntoView({block:'center'});}
+      button.onclick=async()=>{
+        const review=!!button.dataset.review;
+        const ticket=review?'':qr===item.ticket?qr:window.prompt('Введите код с билета участника')?.trim();
+        if(!review && !ticket)return;
+        if(!review && !(await confirmDialog({title:'Отметить вход?',message:postTitle(item.post),confirmText:'Подтвердить'})))return;
+        const body=review?{id:item.id,state:row.querySelector('select')!.value,comment:row.querySelector('textarea')!.value}:{id:item.id,ticket};
+        button.disabled=true;
+        try{
+          const result=await pb<{state:string}>('/api/participation/'+view.table+(review?'/review':'/check-in'),{method:'POST',body});
+          toast(review?'Решение сохранено':'Вход отмечен');
+          item.state=result.state;
+          if(review) item.comment=row.querySelector('textarea')!.value;
+          row.dataset.state=result.state;
+          if(!review){
+            button.parentElement!.textContent=states[result.state];
+            if(qr===item.ticket)host.querySelector('.callout')!.textContent='Вход отмечен';
+          }
+          filter();
+        }catch(e){toast((e as Error).message,'error');}
+        finally{button.disabled=false;}
+      };
+    }
   }
 
   // Онбординг-попап (один раз): что за страница и к чему относится в приложении.

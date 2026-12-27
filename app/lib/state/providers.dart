@@ -450,7 +450,7 @@ class FormHistoryNotifier extends Notifier<List<FormSubmission>> {
   /// без перезахода на карточку.
   FormSubmission? forPost(String postId) {
     for (final s in state) {
-      if (s.postId == postId) return s;
+      if (!s.cancelled && s.postId == postId) return s;
     }
     return null;
   }
@@ -458,7 +458,7 @@ class FormHistoryNotifier extends Notifier<List<FormSubmission>> {
   /// Опросы без поста (раздел «Опросы»): история по formId.
   FormSubmission? forForm(String formId) {
     for (final s in state) {
-      if (s.formId == formId) return s;
+      if (!s.cancelled && s.formId == formId) return s;
     }
     return null;
   }
@@ -474,7 +474,7 @@ final formSubmissionsProvider =
 final hasSubmittedProvider = Provider.family<bool, String>(
   (ref, postId) => ref
       .watch(formSubmissionsProvider)
-      .any((s) => s.postId == postId),
+      .any((s) => !s.cancelled && s.postId == postId),
 );
 
 /// Отвечал ли студент на форму (по formId): опросы раздела «Опросы»
@@ -482,7 +482,7 @@ final hasSubmittedProvider = Provider.family<bool, String>(
 final hasSubmittedFormProvider = Provider.family<bool, String>(
   (ref, formId) => ref
       .watch(formSubmissionsProvider)
-      .any((s) => s.formId == formId),
+      .any((s) => !s.cancelled && s.formId == formId),
 );
 
 /// Опросы раздела «Опросы» (forms.kind = survey/anon_survey):

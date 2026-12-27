@@ -1,5 +1,6 @@
+import { domain, domains } from '../participation';
 import { pb, pbList, fileUrl } from '../pb';
-import type { Post, FormResponse } from '../types';
+import type { Post, Form, FormResponse } from '../types';
 import { POST_TYPES, LEGACY_POST_TYPES, FORMATS, ORG_TYPES, CAMPUSES, INSTITUTES, DIRECTIONS } from '../catalogs';
 import { loadContentTypes } from '../content-types';
 import { esc, safeWebUrl, mdToHtml, fmtDayHuman, stateBadge, postState, skeletonTable } from '../ui';
@@ -22,10 +23,14 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
   }
   let p: Post;
   let responses = 0;
+  let section = 'application';
   try {
     p = await pb<Post>(`/api/collections/posts/records/${id}?expand=organization`);
     if (p.form) {
-      const r = await pbList<FormResponse>('form_responses', { filter: `form="${p.form}"`, fields: 'id' });
+      const f=await pb<Form>('/api/collections/forms/records/'+p.form);
+      const key=domain(f);
+      section=key;
+      const r = await pbList<FormResponse>(domains[key].table, { filter: `form="${p.form}"`+(key==='survey'?'':` && post="${p.id}"`), fields: 'id' });
       responses = r.totalItems;
     }
   } catch (e) {
@@ -53,7 +58,7 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
             : 'Скрыт из приложения: черновик.';
   const author = org?.name ?? p.author_name ?? '—';
   const externalUrl = safeWebUrl(p.external_link);
-  const cta = p.form ? 'Заполнить анкету' : externalUrl ? 'Открыть ссылку' : 'Подробнее';
+  const cta = p.form ? (section==='survey'?'Пройти опрос':section==='registration'?'Зарегистрироваться':'Подать заявку') : externalUrl ? 'Открыть ссылку' : 'Подробнее';
 
   el.innerHTML = `
     <div class="row-between">
@@ -102,7 +107,7 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
           <div class="stat">${icon('star', 20)}<div><div class="stat-num">${p.favorites_count}</div><div class="stat-label">в избранном</div></div></div>
           ${p.form ? `<div class="stat">${icon('clipboard', 20)}<div><div class="stat-num">${responses}</div><div class="stat-label">анкет заполнено</div></div></div>` : ''}
         </div>
-        ${p.form ? `<a class="btn auto" href="#/form?id=${esc(p.form)}">${icon('chart', 16)} Статистика и ответы анкеты</a>` : ''}
+        ${p.form ? `<a class="btn auto" href="#/form?id=${esc(p.form)}&section=${section}s&sub=answers">${icon('chart', 16)} Статистика и ответы анкеты</a>` : ''}
         <dl class="pv-dl">
           <dt>Автор</dt><dd>${esc(author)}${org ? ` (${esc(ORG_TYPES[org.type] ?? org.type)})` : ''}</dd>
           <dt>Тип</dt><dd>${esc(typeTitles[p.type] ?? p.type)} · ${esc(FORMATS[p.format] ?? p.format ?? '—')}</dd>

@@ -42,7 +42,7 @@ const survey = {id:'poll',kind:'survey'};
 const signup = {id:'signup',kind:'application',instant_registration:true};
 const event = {form:'signup',type:'event'};
 assert.equal(forms.checkLink(survey,null),'survey');
-assert.equal(forms.checkLink(signup,event,'events'),'application');
+assert.equal(forms.checkLink(signup,event,'events'),'registration');
 assert.equal(forms.checkLink({...signup,kind:'',instant_registration:false},event),'application');
 assert.throws(()=>forms.checkLink(signup,null));
 assert.throws(()=>forms.checkLink(survey,{...event,form:'poll'}));
@@ -53,37 +53,8 @@ assert.throws(()=>forms.purpose('invalid',false));
 assert.equal(forms.checkLink(survey,{form:'poll',type:'custom_poll'},'surveys'),'survey');
 assert.throws(()=>forms.checkLink(signup,{...event,type:'custom_job'},'career'));
 
-// The create hook must derive both fields even if a stale client supplied values.
-let submit;
-require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../pb_hooks/form-validation.pb.js'),'utf8'), {
-  __hooks:'', require:()=>forms, BadRequestError:Error,
-  onRecordUpdateRequest:()=>{},
-  onRecordCreateRequest:(fn,name)=>{if(name==='form_responses') submit=fn;}
-});
-function response(form, post) {
-  function record(data) {
-    return {
-      getString:key=>data[key]||'', getBool:key=>!!data[key],
-      set:(key,value)=>{data[key]=value;}, publicExport:()=>data
-    };
-  }
-  const data = {form:form.id, post:post?'p':'', answers:'{}', registered:true, purpose:'application'};
-  const app = {
-    findRecordById:name=>name==='forms'?record({...form,definition:'{"steps":[]}',is_active:true}):record(post),
-    findFirstRecordByFilter:()=>record({section:'events'})
-  };
-  let saved=false;
-  submit({app,record:record(data),next:()=>{saved=true;}});
-  assert.ok(saved);
-  return [data.purpose,data.registered];
-}
-const published = {...event,status:'published'};
-assert.deepEqual(response(survey,null), ['survey',false]);
-assert.deepEqual(response(signup,published), ['application',true]);
-assert.deepEqual(response({...signup,instant_registration:false},published), ['application',false]);
-assert.throws(()=>response(signup,{...published,status:'draft'}));
-assert.throws(()=>response(signup,{...published,end_date:'2020-01-01'}));
-
+assert.equal(forms.checkLink({...signup,kind:'registration',instant_registration:false},event,'events'),'registration');
+assert.throws(()=>forms.checkLink({...signup,kind:'registration',instant_registration:false},event,'career'));
 // Exercise the migration SQL on disposable data without loading a real PB directory.
 const {DatabaseSync} = require('node:sqlite');
 const db = new DatabaseSync(':memory:');

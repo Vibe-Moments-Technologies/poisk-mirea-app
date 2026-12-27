@@ -1,3 +1,4 @@
+import '../form/participation_screen.dart';
 import '../../core/widgets/campus.dart';
 import '../../core/widgets/screen_header.dart';
 import '../../core/format.dart';
@@ -64,13 +65,18 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
     final now = DateTime.now();
     final polls = all.where((s) => s.isSurvey).toList();
     final apps = all.where((s) => !s.isSurvey && !s.registered).toList();
-    final events = all.where((s) => s.registered && !s.isPast(now)).toList()
-      ..sort(
-        (a, b) => (a.eventDate ?? DateTime(9999)).compareTo(
-          b.eventDate ?? DateTime(9999),
-        ),
-      );
-    final past = all.where((s) => s.registered && s.isPast(now)).toList();
+    final events =
+        all
+            .where((s) => s.registered && !s.cancelled && !s.isPast(now))
+            .toList()
+          ..sort(
+            (a, b) => (a.eventDate ?? DateTime(9999)).compareTo(
+              b.eventDate ?? DateTime(9999),
+            ),
+          );
+    final past = all
+        .where((s) => s.registered && (s.cancelled || s.isPast(now)))
+        .toList();
     final pad = AppInsets.horizontal(MediaQuery.sizeOf(context).width);
     final colors = Theme.of(context).colorScheme;
     void history(String title, List<FormSubmission> values) =>
@@ -127,7 +133,9 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                   else
                     _Ticket(
                       events.first,
-                      onOpen: byId[events.first.postId] == null
+                      onOpen:
+                          events.first.canSync ||
+                              byId[events.first.postId] == null
                           ? null
                           : () => Navigator.of(context).push(
                               appRoute(
@@ -434,6 +442,11 @@ class _FormsList extends StatelessWidget {
   /// ответы — в человекочитаемом виде (bool → «Да»). Голые id и
   /// «true» показываться не должны.
   static void _showAnswers(BuildContext context, FormSubmission s) {
+    if (s.canSync) {
+      Navigator.of(context)
+          .push(appRoute(context, ParticipationScreen(entry: s)));
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -571,11 +584,7 @@ class _SubmissionCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${submission.isSurvey
-                          ? 'Ответы отправлены'
-                          : submission.registered
-                          ? 'Регистрация'
-                          : 'Заявка отправлена'} · ${_formDate(submission.submittedAt)}',
+                      '${submission.statusLabel} · ${_formDate(submission.submittedAt)}',
                       style: AppText.caption.copyWith(
                         color: AppColors.secondaryLight,
                       ),

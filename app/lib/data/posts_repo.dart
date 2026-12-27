@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'app_http_client.dart';
+import 'form_history.dart';
 import 'local_store.dart';
 import 'models.dart';
 import 'academic_group.dart';
@@ -30,11 +31,16 @@ class PostsRepo {
       var totalPages = 1;
       do {
         final bytes = await AppHttpClient.instance.fetchBytes(
-          '$_baseUrl/api/collections/content_types/records?sort=sort_order,code&perPage=200&page=$page');
+          '$_baseUrl/api/collections/content_types/records?sort=sort_order,code&perPage=200&page=$page',
+        );
         if (bytes == null) return fallbackContentTypes();
         final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
         totalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
-        result.addAll((data['items'] as List? ?? const []).map(ContentType.tryParse).whereType<ContentType>());
+        result.addAll(
+          (data['items'] as List? ?? const [])
+              .map(ContentType.tryParse)
+              .whereType<ContentType>(),
+        );
         page++;
       } while (page <= totalPages);
       return result.isEmpty ? fallbackContentTypes() : result;
@@ -45,14 +51,19 @@ class PostsRepo {
 
   Future<AcademicGroup?> fetchAcademicGroup(String name) async {
     final normalized = AcademicGroup.normalize(name);
-    if (isOffline || !RegExp(r'^[А-ЯA-Z0-9-]{3,30}$').hasMatch(normalized)) return null;
+    if (isOffline || !RegExp(r'^[А-ЯA-Z0-9-]{3,30}$').hasMatch(normalized)) {
+      return null;
+    }
     final filter = Uri.encodeComponent('name="$normalized" && is_active=true');
     final bytes = await AppHttpClient.instance.fetchBytes(
-      '$_baseUrl/api/collections/academic_groups/records?filter=$filter&perPage=1');
+      '$_baseUrl/api/collections/academic_groups/records?filter=$filter&perPage=1',
+    );
     if (bytes == null) return null;
     final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
     final items = data['items'] as List? ?? [];
-    return items.isEmpty ? null : AcademicGroup.fromJson(Map<String, dynamic>.from(items.first as Map));
+    return items.isEmpty
+        ? null
+        : AcademicGroup.fromJson(Map<String, dynamic>.from(items.first as Map));
   }
 
   /// Лента главной: вкладка + поиск + типы, всё фильтруется на сервере.
@@ -88,7 +99,9 @@ class PostsRepo {
     if (types.isNotEmpty) {
       // Проверено на живом API: multiple ?= с запятой НЕ работает,
       // работает только OR из отдельных условий.
-      filters.add('(${types.map((t) => 'type="${t.replaceAll('"', '')}"').join(' || ')})');
+      filters.add(
+        '(${types.map((t) => 'type="${t.replaceAll('"', '')}"').join(' || ')})',
+      );
     }
 
     final q = query.trim();
@@ -98,7 +111,8 @@ class PostsRepo {
     }
 
     final filterStr = filters.join('&&');
-    final url = '$_baseUrl/api/collections/posts/records'
+    final url =
+        '$_baseUrl/api/collections/posts/records'
         '?filter=${Uri.encodeComponent(filterStr)}'
         '&expand=organization,form'
         '&sort=-published_at,-id'
@@ -108,7 +122,9 @@ class PostsRepo {
       var page = 1;
       var totalPages = 1;
       do {
-        final bytes = await AppHttpClient.instance.fetchBytes('$url&page=$page');
+        final bytes = await AppHttpClient.instance.fetchBytes(
+          '$url&page=$page',
+        );
         if (bytes == null) throw StateError('Лента недоступна');
         final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
         totalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
@@ -148,7 +164,8 @@ class PostsRepo {
     ];
 
     final filterStr = filters.join('&&');
-    final url = '$_baseUrl/api/collections/posts/records'
+    final url =
+        '$_baseUrl/api/collections/posts/records'
         '?filter=${Uri.encodeComponent(filterStr)}'
         '&expand=organization,form'
         '&sort=-published_at'
@@ -174,7 +191,8 @@ class PostsRepo {
     if (isOffline) return const [];
 
     final filter = Uri.encodeComponent('(type!="hidden" && type!="system")');
-    final url = '$_baseUrl/api/collections/organizations/records'
+    final url =
+        '$_baseUrl/api/collections/organizations/records'
         '?filter=$filter'
         '&sort=name'
         '&perPage=100';
@@ -216,11 +234,16 @@ class PostsRepo {
 
   /// Персональная сортировка: релевантность профилю.
   List<Post> _sortForYou(List<Post> posts, StudentProfile profile) {
-    final scored = posts.where((p) => matchesAudience(p.audience, profile)).map((p) => (p, _scoreFor(p, profile))).toList();
+    final scored = posts
+        .where((p) => matchesAudience(p.audience, profile))
+        .map((p) => (p, _scoreFor(p, profile)))
+        .toList();
     scored.sort((a, b) {
       final score = b.$2.compareTo(a.$2);
       if (score != 0) return score;
-      final date = (b.$1.publishedAt ?? DateTime(2000)).compareTo(a.$1.publishedAt ?? DateTime(2000));
+      final date = (b.$1.publishedAt ?? DateTime(2000)).compareTo(
+        a.$1.publishedAt ?? DateTime(2000),
+      );
       return date != 0 ? date : a.$1.id.compareTo(b.$1.id);
     });
     return scored.map((e) => e.$1).toList();
@@ -229,10 +252,20 @@ class PostsRepo {
   /// Скоринг поста под профиль.
   int _scoreFor(Post p, StudentProfile profile) {
     var score = 0;
-    if ((p.audience['groups'] as List? ?? []).contains(profile.group)) score += 20;
-    if ((p.audience['departments'] as List? ?? []).contains(profile.department)) score += 8;
-    if ((p.audience['levels'] as List? ?? []).contains(profile.level)) score += 5;
-    if ((p.audience['courses'] as List? ?? []).map((v) => '$v').contains('${profile.course}')) score += 5;
+    if ((p.audience['groups'] as List? ?? []).contains(profile.group)) {
+      score += 20;
+    }
+    if ((p.audience['departments'] as List? ?? []).contains(profile.department)) {
+      score += 8;
+    }
+    if ((p.audience['levels'] as List? ?? []).contains(profile.level)) {
+      score += 5;
+    }
+    if ((p.audience['courses'] as List? ?? [])
+        .map((v) => '$v')
+        .contains('${profile.course}')) {
+      score += 5;
+    }
     if (profile.institute != null && p.institutes.contains(profile.institute)) {
       score += 10;
     }
@@ -257,7 +290,8 @@ class PostsRepo {
   Future<List<SpotlightBanner>> fetchSpotlight() async {
     if (isOffline) return const [];
 
-    final url = '$_baseUrl/api/collections/spotlight_banners/records'
+    final url =
+        '$_baseUrl/api/collections/spotlight_banners/records'
         '?filter=is_active=true'
         '&sort=sort_order'
         '&perPage=20';
@@ -279,15 +313,24 @@ class PostsRepo {
   /// value тега = его заголовок: профиль хранит строки, и правка
   /// переименования в панели применится к новым заполнениям.
   Future<List<String>> fetchInterests() async {
-    return (await fetchInterestOptions()).map((option) => option.title).toList();
+    return (await fetchInterestOptions())
+        .map((option) => option.title)
+        .toList();
   }
 
   Future<List<InterestOption>> fetchInterestOptions() async {
     final rows = await _fetchCatalog('interests');
-    return [for (final row in rows)
-      if (row['title'] is String && (row['title'] as String).trim().isNotEmpty)
-        InterestOption(row['title'] as String,
-          (row['category'] as String? ?? '').trim().isEmpty ? 'Общее' : row['category'] as String)];
+    return [
+      for (final row in rows)
+        if (row['title'] is String &&
+            (row['title'] as String).trim().isNotEmpty)
+          InterestOption(
+            row['title'] as String,
+            (row['category'] as String? ?? '').trim().isEmpty
+                ? 'Общее'
+                : row['category'] as String,
+          ),
+    ];
   }
 
   /// Опросы раздела «Опросы»: активные формы с kind = survey/anon_survey.
@@ -297,10 +340,13 @@ class PostsRepo {
   Future<List<FormDefinition>> fetchSurveyForms() async {
     if (isOffline) return const [];
 
-    final filter = Uri.encodeComponent('is_active=true && (kind="survey" || kind="anon_survey")');
+    final filter = Uri.encodeComponent(
+      'is_active=true && (kind="survey" || kind="anon_survey")',
+    );
     // sort нет: у forms нет системного created (ловушка 6.8 справки),
     // порядок задаёт панель своими полями — здесь порядок ответа.
-    final url = '$_baseUrl/api/collections/forms/records'
+    final url =
+        '$_baseUrl/api/collections/surveys/records'
         '?filter=$filter'
         '&perPage=50';
     try {
@@ -308,7 +354,9 @@ class PostsRepo {
       var page = 1;
       var totalPages = 1;
       do {
-        final bytes = await AppHttpClient.instance.fetchBytes('$url&page=$page');
+        final bytes = await AppHttpClient.instance.fetchBytes(
+          '$url&page=$page',
+        );
         if (bytes == null) return const [];
         final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
         totalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
@@ -319,7 +367,7 @@ class PostsRepo {
       return items
           .map((e) => FormDefinition.tryParse(e, baseUrl: _baseUrl))
           .whereType<FormDefinition>()
-          .where((f)=>f.isSurveyKind)
+          .where((f) => f.isSurveyKind)
           .toList();
     } catch (_) {
       return const [];
@@ -334,7 +382,8 @@ class PostsRepo {
     if (isOffline) return null;
 
     final filter = Uri.encodeComponent('form_id="$publicId"');
-    final url = '$_baseUrl/api/collections/forms/records'
+    final url =
+        '$_baseUrl/api/collections/surveys/records'
         '?filter=$filter'
         '&perPage=1';
 
@@ -382,15 +431,17 @@ class PostsRepo {
       for (final r in rows)
         if (r['code'] is String && r['title'] is String)
           LevelRef(
-              code: (r['code'] as String).toLowerCase(),
-              title: r['title'] as String),
+            code: (r['code'] as String).toLowerCase(),
+            title: r['title'] as String,
+          ),
     ];
   }
 
   /// Общая выборка справочника: активные, по sort_order.
   Future<List<Map<String, dynamic>>> _fetchCatalog(String collection) async {
     if (isOffline) return const [];
-    final url = '$_baseUrl/api/collections/$collection/records'
+    final url =
+        '$_baseUrl/api/collections/$collection/records'
         '?filter=is_active=true'
         '&sort=sort_order'
         '&perPage=100';
@@ -399,12 +450,16 @@ class PostsRepo {
       var page = 1;
       var totalPages = 1;
       do {
-        final bytes = await AppHttpClient.instance.fetchBytes('$url&page=$page');
+        final bytes = await AppHttpClient.instance.fetchBytes(
+          '$url&page=$page',
+        );
         if (bytes == null) return const [];
         final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
         totalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
-        rows.addAll([for (final e in (json['items'] as List? ?? const []))
-          if (e is Map) Map<String, dynamic>.from(e)]);
+        rows.addAll([
+          for (final e in (json['items'] as List? ?? const []))
+            if (e is Map) Map<String, dynamic>.from(e),
+        ]);
         page++;
       } while (page <= totalPages);
       return rows;
@@ -423,8 +478,10 @@ class PostsRepo {
   /// напрямую нельзя, только через маршрут с дедупликацией.
   ///
   /// false — сети нет/ошибка: Metrics положит вызов в офлайн-очередь.
-  Future<bool> incrementViews(String postId,
-      {required String visitorId}) async {
+  Future<bool> incrementViews(
+    String postId, {
+    required String visitorId,
+  }) async {
     if (isOffline) return false;
 
     return AppHttpClient.instance.postJson(
@@ -440,42 +497,34 @@ class PostsRepo {
   /// а сервер дополнительно не даёт счётчику уйти ниже нуля (clamp).
   ///
   /// false — сети нет/ошибка: вызов повторится из офлайн-очереди.
-  Future<bool> modifyFavorites(String postId, int delta,
-      {required String visitorId}) async {
+  Future<bool> modifyFavorites(
+    String postId,
+    int delta, {
+    required String visitorId,
+  }) async {
     if (isOffline) return false;
 
-    return AppHttpClient.instance.postJson(
-      '$_baseUrl/api/metrics/favorite',
-      {'post_id': postId, 'delta': delta},
-      visitorId: visitorId,
-    );
+    return AppHttpClient.instance.postJson('$_baseUrl/api/metrics/favorite', {
+      'post_id': postId,
+      'delta': delta,
+    }, visitorId: visitorId);
   }
 
-  /// Отправка ответов опросника.
-  ///
-  /// [answers] — компактный map «id шага → значение». createRule формы
-  /// открыт анонимно, чтение закрыто: студент отправляет, но не может
-  /// вытащить чужие ответы.
-  ///
-  /// Отправляем и device_id: анонимный «кто» без персональных данных —
-  /// по нему админ видит дубли, а мы считаем уникальных респондентов.
-  ///
-  /// [result] — чем закончилось: ок / дубль (хук «один ответ с
-  /// устройства» вернул 400 «Вы уже отвечали…») / опрос завершён
-  /// (хук вернул 400 «Опрос завершён…») / ошибка сети.
-  Future<FormSubmitResult> submitFormResponse({
+  /// Для заявок и регистраций сервер возвращает ключ доступа к статусу.
+  Future<(FormSubmitResult, Map<String, dynamic>)> submitFormResponse({
+    required String collection,
     required String formId,
     String? postId,
     required Map<String, dynamic> answers,
     required String deviceId,
   }) async {
-    if (isOffline) return FormSubmitResult.networkError;
-
-    var registered = false;
-    var duplicate = false;
-    var closed = false;
-    final ok = await AppHttpClient.instance.postJson(
-      '$_baseUrl/api/collections/form_responses/records',
+    if (isOffline) {
+      return (FormSubmitResult.networkError, const <String, dynamic>{});
+    }
+    var result = FormSubmitResult.networkError;
+    Map<String, dynamic> reply = const {};
+    await AppHttpClient.instance.postJson(
+      '$_baseUrl/api/participation/$collection',
       {
         'form': formId,
         'post': ?postId,
@@ -483,25 +532,48 @@ class PostsRepo {
         'device_id': deviceId,
       },
       onResponse: (code, json) {
-        registered = json['registered']==true;
-        // Хук form-once.pb.js: 400 + сообщение. Различаем по тексту
-        // (формат PocketBase ApiError, поле message):
-        // «Вы уже отвечали…» — дубль, «Опрос завершён…» — закрыт
-        // вручную или срок вышел.
-        final msg = '${json['message'] ?? ''}';
-        if (code == 400) {
-          if (msg.toLowerCase().contains('уже отвечал')) {
-            duplicate = true;
-          } else if (msg.toLowerCase().contains('заверш')) {
-            closed = true;
+        if (code >= 200 && code < 300) {
+          reply = json;
+          result = json['registered'] == true
+              ? FormSubmitResult.registered
+              : FormSubmitResult.ok;
+        } else if (code == 400) {
+          final message = '${json['message']}'.toLowerCase();
+          if (message.contains('уже отвечал')) {
+            result = FormSubmitResult.duplicate;
           }
+          if (message.contains('заверш')) result = FormSubmitResult.closed;
+          if (message.contains('мест нет')) result = FormSubmitResult.full;
         }
       },
     );
-    if (ok) return registered ? FormSubmitResult.registered : FormSubmitResult.ok;
-    if (duplicate) return FormSubmitResult.duplicate;
-    if (closed) return FormSubmitResult.closed;
-    return FormSubmitResult.networkError;
+    return (result, reply);
+  }
+
+  Future<FormSubmission?> updateParticipation(
+    FormSubmission entry, {
+    bool cancel = false,
+  }) async {
+    if (isOffline || !entry.canSync || (cancel && !entry.registered)) {
+      return null;
+    }
+    final table = entry.registered ? 'registrations' : 'applications';
+    final action = cancel ? 'cancel' : 'status';
+    FormSubmission? updated;
+    final ok = await AppHttpClient.instance.postJson(
+      '$_baseUrl/api/participation/$table/$action',
+      {'id': entry.entryId, 'receipt': entry.receipt},
+      onResponse: (code, json) {
+        if (code == 200 && json['state'] is String) {
+          updated = FormSubmission.tryParse({
+            ...entry.toJson(),
+            'state': json['state'],
+            'comment': json['comment'],
+          });
+        }
+      },
+    );
+    return ok ? updated : null;
   }
 
   /// Сколько студентов уже заполнили анкету.
@@ -509,14 +581,20 @@ class PostsRepo {
   /// Ответы закрыты для чтения (create-only), поэтому число приходит
   /// из отдельного маршрута хука (pb_hooks/forms.pb.js) и только число —
   /// без самих ответов. null = не удалось узнать (офлайн, ошибка).
-  Future<int?> fetchFormResponsesCount(String formId) async {
+  Future<int?> fetchFormResponsesCount(
+    String formId, {
+    String? postId,
+    void Function(int)? onCapacity,
+  }) async {
     if (isOffline) return null;
 
-    final bytes = await AppHttpClient.instance
-        .fetchBytes('$_baseUrl/api/forms/responses-count/$formId');
+    final bytes = await AppHttpClient.instance.fetchBytes(
+      '$_baseUrl/api/forms/responses-count/$formId${postId == null ? '' : '?post=$postId'}',
+    );
     if (bytes == null) return null;
     try {
       final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      if (json['capacity'] is int) onCapacity?.call(json['capacity'] as int);
       final count = json['count'];
       return count is num ? count.toInt() : null;
     } catch (_) {
@@ -534,7 +612,8 @@ class PostsRepo {
     if (isOffline) return null;
 
     final filter = Uri.encodeComponent('post_id="$publicId"');
-    final url = '$_baseUrl/api/collections/posts/records'
+    final url =
+        '$_baseUrl/api/collections/posts/records'
         '?filter=$filter'
         '&expand=organization,form'
         '&perPage=1';
@@ -611,7 +690,9 @@ class PostsRepo {
       tags: _strList(json['tags']),
       isFeatured: json['is_featured'] as bool? ?? false,
       priorityWeight: (json['priority_weight'] as num?)?.toInt() ?? 0,
-      audience: json['audience'] is Map ? Map<String, dynamic>.from(json['audience'] as Map) : const {},
+      audience: json['audience'] is Map
+          ? Map<String, dynamic>.from(json['audience'] as Map)
+          : const {},
       viewsCount: (json['views_count'] as num?)?.toInt() ?? 0,
       favoritesCount: (json['favorites_count'] as num?)?.toInt() ?? 0,
       formId: form?.id ?? (json['form'] as String?),

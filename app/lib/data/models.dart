@@ -167,6 +167,7 @@ class Organization {
 
 /// Чем закончилась отправка анкеты.
 enum FormSubmitResult {
+  full,
   registered,
 
   /// Ушло, сервер записал.
@@ -188,7 +189,7 @@ enum FormSubmitResult {
 /// `definition` — JSON: `{type, id, steps: [{id, content, answerFormat,
 /// isMandatory}]}`. Формат совместим с прежним survey_kit-определением,
 /// но рендерится собственным [FormView] в стиле приложения.
-/// Хранится в отдельной коллекции `forms` и приходит в посте
+/// Опросы загружаются отдельно. Заявки и регистрации приходят в посте
 /// через `expand.form`.
 class FormDefinition {
   const FormDefinition({
@@ -197,7 +198,7 @@ class FormDefinition {
     required this.definition,
     this.successText,
     this.kind,
-    this.instantRegistration = false,
+    bool instantRegistration = false,
     this.formId,
     this.oneResponsePerDevice = false,
     this.authorName,
@@ -205,7 +206,7 @@ class FormDefinition {
     this.endDate,
     this.status,
     this.resultText,
-  });
+  }) : instantRegistration = kind == 'registration' || instantRegistration;
 
   final String id;
   final String title;
@@ -263,6 +264,12 @@ class FormDefinition {
   bool get isAnonSurvey => kind == 'anon_survey';
 
   /// Это опрос ленты (survey/anon_survey), а не заявка из карточки?
+  String get responseCollection => isSurveyKind
+      ? 'survey_answers'
+      : instantRegistration
+      ? 'registrations'
+      : 'applications';
+
   bool get isSurveyKind => kind == 'survey' || kind == 'anon_survey';
 
   /// Завершён вручную в консоли («Завершить и подвести итог»):
@@ -298,17 +305,19 @@ class FormDefinition {
     String? imageUrl;
     final imageField = json['image'];
     if (imageField is String && imageField.isNotEmpty && baseUrl.isNotEmpty) {
-      imageUrl = '$baseUrl/api/files/forms/$id/$imageField';
+      imageUrl = '$baseUrl/api/files/surveys/$id/$imageField';
     }
 
+    final registration =
+        json['kind'] == 'registration' ||
+        (json['instant_registration'] == true && json['kind'] == 'application');
     return FormDefinition(
       id: id,
       title: title,
       definition: Map<String, dynamic>.from(definition),
       successText: json['success_text'] as String?,
-      instantRegistration:
-          json['instant_registration'] == true && json['kind'] == 'application',
-      kind: (json['kind'] as String?)?.trim(),
+      instantRegistration: registration,
+      kind: registration ? 'registration' : (json['kind'] as String?)?.trim(),
       formId: _nonEmptyString(json['form_id']),
       oneResponsePerDevice: json['one_response_per_device'] == true,
       authorName: _nonEmptyString(json['author_name']),

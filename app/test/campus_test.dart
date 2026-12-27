@@ -1,3 +1,5 @@
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:mirea_career/screens/form/participation_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:mirea_career/screens/form/form_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +28,98 @@ FormSubmission entry(
 );
 
 void main() {
+  test(
+    'Forms route to dedicated collections, cancelled tickets free the post',
+    () async {
+      for (final pair in {
+        'registration': 'registrations',
+        'application': 'applications',
+        'survey': 'survey_answers',
+        'anon_survey': 'survey_answers',
+      }.entries) {
+        final form = FormDefinition.tryParse({
+          'kind': pair.key,
+          'id': 'id',
+          'title': 'Example',
+          'definition': {'steps': []},
+        })!;
+        expect(form.responseCollection, pair.value);
+      }
+      final row = FormSubmission.tryParse({
+        ...entry(
+          'reg',
+          kind: 'registration',
+          registered: true,
+          post: 'event',
+        ).toJson(),
+        'entryId': 'abc',
+        'state': 'confirmed',
+        'ticket': '123',
+        'receipt': 'private',
+      })!;
+      final store = FormHistoryStore.inMemory([row]);
+      expect(store.hasForPost('event'), isTrue);
+      await store.add(
+        FormSubmission.tryParse({...row.toJson(), 'state': 'cancelled'})!,
+      );
+      expect(store.hasForPost('event'), isFalse);
+      expect(store.all.single.cancelled, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Only a confirmed registration displays the ticket and cancellation control',
+    (tester) async {
+      final c = await fixture.container(
+        profile: const StudentProfile(completed: true),
+      );
+      addTearDown(c.dispose);
+      for (final state in [
+        'confirmed',
+        'attended',
+        'cancelled',
+        'approved',
+        'rejected',
+      ]) {
+        final reg = !['approved', 'rejected'].contains(state);
+        final row = FormSubmission.tryParse({
+          ...entry(
+            'form',
+            kind: reg ? 'registration' : 'application',
+            registered: reg,
+            post: 'event',
+          ).toJson(),
+          'entryId': 'abc',
+          'state': state,
+          'ticket': reg ? 'public' : '',
+          'receipt': 'private',
+          'comment': reg ? '' : 'Решение',
+        })!;
+        await tester.pumpWidget(
+          fixture.wrap(
+            c,
+            ParticipationScreen(
+              key: ValueKey(state),
+              entry: row,
+              justSubmitted: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(row.statusLabel), findsOneWidget);
+        expect(
+          find.byType(QrImageView),
+          state == 'confirmed' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Отменить регистрацию'),
+          state == 'confirmed' ? findsOneWidget : findsNothing,
+        );
+        if (!reg) expect(find.text('Решение'), findsOneWidget);
+      }
+    },
+  );
+
   test('Legacy polls, anonymous answers and applications have separate history keys', () async {
     final store = FormHistoryStore.inMemory([
       entry('first'),

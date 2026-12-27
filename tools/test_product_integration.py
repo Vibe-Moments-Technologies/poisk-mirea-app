@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 
 base, email, password = sys.argv[1:4]
+assert base.startswith('http://127.0.0.1:')
 suffix = ''.join(secrets.choice('abcdefghijklmnopqrstuvwxyz') for _ in range(6))
 type_code = 'career_fair_' + suffix
 
@@ -102,26 +103,60 @@ assert published['published_at']
 denied('/api/collections/posts/records/' + post['id'], 'PATCH',
        {'title': 'Обход модерации'}, org_token)
 
-form = ok('/api/collections/forms/records', 'POST', {
-    'title': 'Проверочная анкета', 'kind': 'application',
-    'is_active': True, 'definition': definition,
-}, super_token)
-answer = {'form': form['id'], 'device_id': 'integration-' + suffix,
-          'answers': {'q_name': 'Тестовый студент'}}
-ok('/api/collections/form_responses/records', 'POST', answer)
-denied('/api/collections/form_responses/records', 'POST',
-       {**answer, 'device_id': 'integration-other-' + suffix,
-        'answers': {'unknown': 'Некорректный вопрос'}}, None)
-denied('/api/collections/forms/records', 'POST', {
-    'title': 'Нельзя автозаполнить анонимно', 'kind': 'anon_survey',
-    'definition': definition,
-}, super_token)
-once_form = ok('/api/collections/forms/records', 'POST', {
-    'title': 'Один ответ', 'kind': 'application', 'is_active': True,
-    'one_response_per_device': True, 'definition': definition,
-}, super_token)
-once_answer = {**answer, 'form': once_form['id'], 'device_id': 'race-' + suffix}
-with ThreadPoolExecutor(max_workers=8) as pool:
-    statuses = list(pool.map(lambda _: call('/api/collections/form_responses/records', 'POST', once_answer)[0], range(8)))
-assert sum(200 <= status < 300 for status in statuses) == 1, statuses
-print('PocketBase integration: type, template, org accounts, moderation, form answers passed')
+def create_form(source, kind, **extra):
+    return ok('/api/collections/'+source+'/records', 'POST', {
+        'title': 'Проверка', 'kind': kind, 'is_active': True,
+        'definition': definition, **extra}, mod_auth['token'])
+
+def link(form):
+    return ok('/api/collections/posts/records/'+post['id'], 'PATCH',
+              {'form': form['id']}, mod_auth['token'])
+
+def answer(form):
+    return {'form': form['id'], 'device_id': 'integration-'+suffix,
+            'answers': {'q_name':'Студент'}, 'post':post['id']}
+
+api='/api/participation/'
+form=create_form('application_forms','application')
+link(form)
+denied(api+'survey_answers','POST',answer(form),None)
+denied(api+'applications','POST',{**answer(form),'post':''},None)
+denied(api+'applications','POST',{**answer(form),'answers':{'unknown':'x'}},None)
+r=ok(api+'applications','POST',{**answer(form),'state':'approved'})
+assert r['state']=='pending'
+ref={'id':r['id'],'receipt':r['receipt']}
+denied(api+'applications/status','POST',{**ref,'receipt':'bad'},None)
+denied(api+'applications/review','POST',{'id':r['id'],'state':'approved'},None)
+ok(api+'applications/review','POST',{'id':r['id'],'state':'approved','comment':'Добро пожаловать'},org_token)
+assert ok(api+'applications/status','POST',ref)['state']=='approved'
+assert not ok('/api/collections/applications/records')['items']
+ok('/api/collections/form_responses/records','POST',answer(form))
+denied('/api/collections/surveys/records','POST',{'title':'Анонимно','kind':'anon_survey','definition':definition},super_token)
+survey=create_form('surveys','survey',one_response_per_device=True)
+with ThreadPoolExecutor(max_workers=5) as pool:
+    statuses=list(pool.map(lambda _:call(api+'survey_answers','POST',{**answer(survey),'post':''})[0],range(5)))
+assert statuses.count(200)==1,statuses
+optional=create_form('registration_forms','registration',definition={'steps':[{'id':'ask','isMandatory':False,'answerFormat':{'type':'text'}}]})
+link(optional)
+assert ok(api+'registrations','POST',{**answer(optional),'answers':{}})['state']=='confirmed'
+reg=create_form('registration_forms','registration',capacity=1)
+link(reg)
+denied(api+'registrations','POST',{**answer(reg),'answers':{}},None)
+r=ok(api+'registrations','POST',answer(reg))
+assert r['state']=='confirmed' and r['ticket']
+path='/api/forms/responses-count/'+reg['id']+'?post='+post['id']
+assert ok(path)=={'count':1,'capacity':1}
+ok(api+'registrations/cancel','POST',{'id':r['id'],'receipt':r['receipt']})
+assert ok(path)['count']==0
+def reserve(i):
+    return call(api+'registrations','POST',{**answer(reg),'device_id':suffix+str(i)})
+with ThreadPoolExecutor(max_workers=5) as pool:
+    results=list(pool.map(reserve,range(5)))
+assert sorted(c for c,_ in results)==[200,400,400,400,400],results
+r=next(data for code,data in results if code==200)
+scan={'id':r['id'],'ticket':r['ticket']}
+denied(api+'registrations/check-in','POST',scan,None)
+ok(api+'registrations/check-in','POST',scan,mod_auth['token'])
+denied(api+'registrations/check-in','POST',scan,mod_auth['token'])
+denied(api+'registrations/cancel','POST',{'id':r['id'],'receipt':r['receipt']},None)
+print('PocketBase integration: roles, moderation, legacy, review, status, last seat, cancellation, check-in OK')

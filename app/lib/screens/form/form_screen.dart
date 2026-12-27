@@ -9,6 +9,7 @@ import '../../data/form_history.dart';
 import '../../data/models.dart';
 import '../../state/providers.dart';
 import 'form_view.dart';
+import 'participation_screen.dart';
 
 /// Id шагов анкеты, которые питаются профилем студента.
 ///
@@ -20,7 +21,7 @@ import 'form_view.dart';
 ///
 /// Определение приходит из PocketBase (expand.form) в JSON — шаги,
 /// подписи, типы ответов. Рендер — [FormView] в стиле приложения.
-/// Ответы уходят в form_responses (анонимно: create открыт, read закрыт).
+/// Сценарий формы определяет адрес отправки и экран результата.
 ///
 /// Автозаполнение использует answerFormat.profileField. Все вопросы остаются
 /// видимыми и редактируемыми; ответы не изменяют профиль автоматически.
@@ -81,6 +82,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
 
   /// Сколько студентов уже заполнили анкету (хук PocketBase).
   int? _responsesCount;
+  int _capacity = 0;
 
   @override
   void initState() {
@@ -91,7 +93,11 @@ class _FormScreenState extends ConsumerState<FormScreen> {
   Future<void> _loadResponsesCount() async {
     final n = await ref
         .read(postsRepoProvider)
-        .fetchFormResponsesCount(widget.form.id);
+        .fetchFormResponsesCount(
+          widget.form.id,
+          postId: widget.postId,
+          onCapacity: (value) => _capacity = value,
+        );
     if (!mounted) return;
     setState(() => _responsesCount = n);
   }
@@ -100,18 +106,33 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     if (_submitting) return;
     setState(() => _submitting = true);
 
-    final form = widget.form;
-
-    final result = await ref
+    // Keep the receipt even if the student leaves the page during the request.
+    final page = widget;
+    final form = page.form;
+    final history = ref.read(formSubmissionsProvider.notifier);
+    final (result, reply) = await ref
         .read(postsRepoProvider)
         .submitFormResponse(
+          collection: form.responseCollection,
           formId: form.id,
-          postId: widget.postId,
+          postId: page.postId,
           answers: answers,
           deviceId: _deviceId(),
         );
 
-    if (!mounted) return;
+    if (!mounted &&
+        result != FormSubmitResult.ok &&
+        result != FormSubmitResult.registered) {
+      return;
+    }
+    if (result == FormSubmitResult.full) {
+      setState(() => _submitting = false);
+      _loadResponsesCount();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Свободных мест больше нет')),
+      );
+      return;
+    }
     if (result == FormSubmitResult.duplicate) {
       // Хук «один ответ с устройства»: сервер отклонил повтор. Худший
       // вариант — молча показать «не удалось»: студент бы тыкал снова.
@@ -134,6 +155,8 @@ class _FormScreenState extends ConsumerState<FormScreen> {
           content: Text(
             form.isSurveyKind
                 ? 'Опрос завершён — отвечать больше нельзя.'
+                : form.instantRegistration
+                ? 'Регистрация закрыта'
                 : 'Приём заявок закрыт',
           ),
         ),
@@ -153,7 +176,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
 
     // Запоминаем поля профиля только после успешной отправки анкеты.
     AppAnalytics.event('form_submitted', {
-      'context': widget.postId == null ? 'standalone' : 'publication',
+      'context': page.postId == null ? 'standalone' : 'publication',
     });
 
     // История на устройстве: «Мои анкеты», метка «заполнено» на карточке
@@ -163,15 +186,23 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     // осмысленной и читаемой человеком.
     final submission = FormSubmission(
       formId: form.id,
-      postId: widget.postId ?? '',
-      kind: form.isSurveyKind ? form.kind : 'application',
+      postId: page.postId ?? '',
+      kind: form.isSurveyKind
+          ? form.kind
+          : form.instantRegistration
+          ? 'registration'
+          : 'application',
+      entryId: reply['id'] as String? ?? '',
+      receipt: reply['receipt'] as String? ?? '',
+      ticket: reply['ticket'] as String? ?? '',
+      state: reply['state'] as String? ?? '',
       registered: result == FormSubmitResult.registered && !form.isSurveyKind,
-      eventDate: widget.event?.startDate,
-      eventEnd: widget.event?.endDate,
-      venue: widget.event?.campuses.isNotEmpty == true
-          ? Catalogs.campusTitle(widget.event!.campuses.first)
-          : Catalogs.formats[widget.event?.format],
-      postTitle: widget.postTitle ?? '',
+      eventDate: page.event?.startDate,
+      eventEnd: page.event?.endDate,
+      venue: page.event?.campuses.isNotEmpty == true
+          ? Catalogs.campusTitle(page.event!.campuses.first)
+          : Catalogs.formats[page.event?.format],
+      postTitle: page.postTitle ?? '',
       formTitle: form.title,
       submittedAt: DateTime.now(),
       answers: Map<String, dynamic>.from(answers),
@@ -181,7 +212,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
           (step['id'] as String? ?? '', FormDefinition.stepQuestion(step)),
       ],
     );
-    await ref.read(formSubmissionsProvider.notifier).add(submission);
+    await history.add(submission);
 
     // Счётчик прошедших +1: локально, чтобы не ждать перезагрузки.
     if (!mounted) return;
@@ -208,6 +239,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     if (form.isClosed || _serverClosed || form.isExpired) {
       return _ClosedScreen(
         isSurvey: form.isSurveyKind,
+        registration: form.instantRegistration,
         formTitle: form.title,
         resultText: form.resultText,
         expired: form.isExpired && !form.isClosed && !_serverClosed,
@@ -240,6 +272,9 @@ class _FormScreenState extends ConsumerState<FormScreen> {
     // После успешной отправки в этой сессии показываем экран «готово».
     // Повторное прохождение разрешено даже если форма уже отправлялась.
     if (_submitted != null) {
+      if (_submitted!.canSync) {
+        return ParticipationScreen(entry: _submitted!, justSubmitted: true);
+      }
       return _DoneScreen(
         formTitle: form.title,
         submission: _submitted!,
@@ -264,6 +299,7 @@ class _FormScreenState extends ConsumerState<FormScreen> {
         onSubmit: _onSubmit,
         submitting: _submitting,
         responsesCount: _responsesCount,
+        capacity: _capacity,
         studentPrefill: _studentPrefill(isAnon: form.isAnonSurvey),
       ),
     );
@@ -392,6 +428,7 @@ class _DoneScreen extends StatelessWidget {
 class _ClosedScreen extends StatelessWidget {
   const _ClosedScreen({
     required this.isSurvey,
+    required this.registration,
     required this.formTitle,
     required this.resultText,
     this.expired = false,
@@ -400,6 +437,7 @@ class _ClosedScreen extends StatelessWidget {
   final String formTitle;
   final String? resultText;
   final bool isSurvey;
+  final bool registration;
   final bool expired;
 
   @override
@@ -441,7 +479,7 @@ class _ClosedScreen extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             !isSurvey
-                ? 'Приём заявок закрыт'
+                ? (registration ? 'Регистрация закрыта' : 'Приём заявок закрыт')
                 : expired
                 ? 'Срок опроса истёк'
                 : 'Опрос завершён',
@@ -451,7 +489,9 @@ class _ClosedScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             !isSurvey
-                ? 'Заявки больше не принимаются.'
+                ? (registration
+                      ? 'Запись на это событие завершена.'
+                      : 'Заявки больше не принимаются.')
                 : expired
                 ? 'Отвечать больше нельзя — ответы не принимаются.'
                 : 'Приём ответов закрыт. Спасибо всем участникам!',

@@ -53,7 +53,9 @@ const ROUTES: { hash: string; title: string; ic: string }[] = [
   { hash: '#/posts', title: 'Посты', ic: 'calendar' },
   { hash: '#/orgs', title: 'Организации', ic: 'building' },
   { hash: '#/banners', title: 'Баннеры', ic: 'flag' },
-  { hash: '#/forms', title: 'Заявки и опросы', ic: 'clipboard' },
+  { hash: '#/surveys', title: 'Опросы', ic: 'chart' },
+  { hash: '#/applications', title: 'Заявки', ic: 'inbox' },
+  { hash: '#/registrations', title: 'Регистрации', ic: 'clipboard' },
   { hash: '#/catalogs', title: 'Настройки приложения', ic: 'settings' },
 ];
 
@@ -153,6 +155,7 @@ async function render() {
   (window as unknown as { onaiapply?: unknown }).onaiapply = undefined;
   const isView = hash.startsWith('#/post?');
   const isForm = hash === '#/post-new' || hash.startsWith('#/post-edit?');
+  if(hash==='#/forms') { location.replace('#/applications'); return; }
   const isFormPage = hash.startsWith('#/form?');
   const isPostFormQ = hash.startsWith('#/post-form-questions?');
   const isResponses = hash.startsWith('#/form-responses?');
@@ -164,7 +167,7 @@ async function render() {
   // (карточка анкеты — к «Анкетам», карточка/редактор поста — к «Постам»).
   const activeHash =
     isFormPage || isResponses || isPostFormQ
-      ? '#/forms'
+      ? '#/' + (new URLSearchParams(hash.split('?')[1]).get('section') || 'applications')
       : isView || isForm
         ? '#/posts'
         : (hash.split('?')[0] ?? hash);
@@ -177,7 +180,7 @@ async function render() {
   };
   // Разделы, недоступные сотрудникам организаций: модераторская служба.
   // «Организация» доступна начальнику (свои настройки + сотрудники).
-  const staffOnly = ['#/banners', '#/catalogs'];
+  const staffOnly = ['#/banners', '#/catalogs', '#/surveys'];
   const deniedForOrg =
     admin.isOrg &&
     (staffOnly.includes(baseRoute.hash) ||
@@ -192,6 +195,7 @@ async function render() {
     admin.isOrg
       ? [
           { hash: '#/posts', title: 'Мои посты', ic: 'calendar' },
+          ...ROUTES.filter(r=>['#/applications','#/registrations'].includes(r.hash)),
           ...(admin.role === 'org_admin' ? [{ hash: '#/orgs?tab=settings', title: 'Организация', ic: 'building' }] : []),
           ...(canProfile ? [{ hash: '#/profile', title: 'Мой профиль', ic: 'info' }] : []),
         ]
@@ -199,6 +203,7 @@ async function render() {
         ? [
             { hash: '#/moderation', title: 'Модерация', ic: 'eye' },
             { hash: '#/posts', title: 'Все посты', ic: 'calendar' },
+            ...ROUTES.filter(r=>['#/surveys','#/applications','#/registrations'].includes(r.hash)),
             ...(canProfile ? [{ hash: '#/profile', title: 'Мой профиль', ic: 'info' }] : []),
           ]
         : admin.isStaff
@@ -287,7 +292,7 @@ async function render() {
     } else if (hash.startsWith('#/form-responses?')) {
       // легаси-ссылки: старая страница ответов → новая страница анкеты
       const id = new URLSearchParams(hash.split('?')[1] ?? '').get('id');
-      if (id) await renderFormPage(page, id, 'analytics');
+      if (id) await renderFormPage(page, id, 'answers');
     } else if (isPostFormQ) {
       const id = new URLSearchParams(hash.split('?')[1] ?? '').get('post');
       if (id) await renderPostFormQuestions(page, id);
@@ -301,9 +306,8 @@ async function render() {
       const q = new URLSearchParams(hash.split('?')[1] ?? '');
       await renderOrgSection(page, q.get('tab') ?? 'settings', q.get('id') ?? undefined);
       renderSectionTour(page, 'orgs');
-    } else if (route.hash === '#/forms') {
-      await renderForms(page);
-      renderSectionTour(page, 'forms');
+    } else if (['#/surveys','#/applications','#/registrations'].includes(route.hash)) {
+      await renderForms(page, route.hash==='#/surveys'?'survey':route.hash==='#/registrations'?'registration':'application');
     } else if (route.hash === '#/catalogs') {
       const tab = new URLSearchParams(hash.split('?')[1] ?? '').get('tab') ?? 'overview';
       await renderCatalogs(page, tab, admin.role === 'super' || admin.role === 'super_admin' || admin.role === 'administrator');
@@ -346,8 +350,8 @@ function renderLogin(err = '') {
     const password = (document.getElementById('pass') as HTMLInputElement).value;
     try {
       await pbLogin(identity, password);
-      location.hash = '#/home';
-      render();
+      if (location.hash.startsWith('#/form?') || location.hash==='#/home') render();
+      else location.hash = '#/home';
     } catch (er) {
       renderLogin((er as Error).message);
     }

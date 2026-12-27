@@ -99,6 +99,7 @@ export interface Form {
   is_active: boolean;
   one_response_per_device?: boolean;
   instant_registration?: boolean;
+  capacity?: number;
   /** survey | anon_survey | application; пусто = application (легаси) */
   kind?: string;
   /** Выбранные поля профиля студента: fio, group, institute, department, course */
@@ -120,13 +121,15 @@ export interface Form {
 }
 
 export interface FormResponse {
-  purpose?: 'application' | 'survey' | 'unknown';
-  registered?: boolean;
+  state?: string;
+  ticket?: string;
+  comment?: string;
+  created: string;
   id: string;
   form: string;
   post: string;
   answers: Record<string, string | string[]> | null;
-  device_id: string;
+
 }
 
 // Справочники входного опроса: институты, уровни, интересы.

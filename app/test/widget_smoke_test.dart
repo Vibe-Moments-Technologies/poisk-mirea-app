@@ -85,13 +85,14 @@ class _CachedRepo extends PostsRepo {
       .toList();
 
   @override
-  Future<FormSubmitResult> submitFormResponse({
+  Future<(FormSubmitResult, Map<String,dynamic>)> submitFormResponse({
+    required String collection,
     required String formId,
     String? postId,
     required Map<String, dynamic> answers,
     required String deviceId,
   }) async =>
-      FormSubmitResult.ok;
+      (FormSubmitResult.ok,const <String,dynamic>{});
 
   /// Опросы раздела «Опросы»: тестовый «сервер» отдаёт фиксированный
   /// список (не анонимный + анонимный + закрытый + просроченный).
@@ -210,7 +211,7 @@ class _CachedRepo extends PostsRepo {
 
   /// Счётчик прошедших: «сервер» в тестах отдаёт 7.
   @override
-  Future<int?> fetchFormResponsesCount(String formId) async => 7;
+  Future<int?> fetchFormResponsesCount(String formId,{String? postId,void Function(int)? onCapacity}) async => 7;
 
   /// Поиск по публичному номеру — в тестовом «сервере» это кэш.
   @override
@@ -1233,7 +1234,7 @@ void main() {
       // кнопка отправки внизу, счётчик прошедших.
       expect(find.text('Анкета стажёра'), findsOneWidget);
       expect(find.text('Как вас зовут?'), findsOneWidget);
-      expect(find.text('Уже прошли: 7'), findsOneWidget);
+      expect(find.text('Заявок: 7'), findsOneWidget);
       expect(find.text('Отправить заявку'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
