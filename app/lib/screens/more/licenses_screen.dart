@@ -99,7 +99,6 @@ class LicensesScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Лицензии'),
-        titleTextStyle: AppText.headline,
         leading: const GlassBackButton(),
       ),
       body: ListView.separated(

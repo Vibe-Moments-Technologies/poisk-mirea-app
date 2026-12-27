@@ -11,6 +11,7 @@
     "birth_date": {"title": "Дата рождения", "type": "date"},
     "gender": {"title": "Пол", "type": "single", "textChoices": [{"text": "Женский", "value": "female"}, {"text": "Мужской", "value": "male"}]},
     "institute": {"title": "Институт", "type": "text", "maxLength": 160},
+    "direction": {"title": "Направление", "type": "text", "maxLength": 160},
     "department": {"title": "Кафедра", "type": "text", "maxLength": 160},
     "level": {"title": "Уровень обучения", "type": "text", "maxLength": 80},
     "course": {"title": "Курс", "type": "text", "maxLength": 2},

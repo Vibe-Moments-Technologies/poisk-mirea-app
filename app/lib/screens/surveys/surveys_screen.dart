@@ -12,7 +12,11 @@ class SurveysScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final surveys = ref.watch(surveyFormsProvider);
-    final forms = (surveys.value ?? []).where((f) => !f.isExpired).toList();
+    final visible = (surveys.value ?? []).where((f) => !f.isExpired);
+    final forms = [
+      ...visible.where((f) => !f.isFinished),
+      ...visible.where((f) => f.isFinished),
+    ];
     final pad = AppInsets.horizontal(MediaQuery.sizeOf(context).width);
     Future<void> refresh() async {
       ref.invalidate(surveyFormsProvider);

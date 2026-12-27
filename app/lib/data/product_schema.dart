@@ -60,6 +60,11 @@ final productSchema = jsonDecode(r'''{
       "type": "text",
       "maxLength": 160
     },
+    "direction": {
+      "title": "Направление",
+      "type": "text",
+      "maxLength": 160
+    },
     "department": {
       "title": "Кафедра",
       "type": "text",

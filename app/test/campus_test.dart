@@ -1,3 +1,4 @@
+import 'package:mirea_career/core/widgets/post_card.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mirea_career/screens/form/participation_screen.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,33 @@ FormSubmission entry(
 );
 
 void main() {
+  testWidgets(
+    'A full event hides registration fields and allows a seat check',
+    (tester) async {
+      final c = await fixture.container();
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        fixture.wrap(
+          c,
+          const FormScreen(
+            form: FormDefinition(
+              id: 'sold-out',
+              kind: 'registration',
+              title: 'Турнир',
+              definition: {'steps': []},
+            ),
+            postId: 'event',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Свободных мест нет'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.text('Проверить места'));
+      await tester.pumpAndSettle();
+      expect(find.text('Свободных мест пока нет'), findsOneWidget);
+    },
+  );
   test(
     'Forms route to dedicated collections, cancelled tickets free the post',
     () async {
@@ -74,13 +102,15 @@ void main() {
         profile: const StudentProfile(completed: true),
       );
       addTearDown(c.dispose);
-      for (final state in [
+      for (final scenario in [
+        'plain',
         'confirmed',
         'attended',
         'cancelled',
         'approved',
         'rejected',
       ]) {
+        final state = scenario == 'plain' ? 'confirmed' : scenario;
         final reg = !['approved', 'rejected'].contains(state);
         final row = FormSubmission.tryParse({
           ...entry(
@@ -91,7 +121,7 @@ void main() {
           ).toJson(),
           'entryId': 'abc',
           'state': state,
-          'ticket': reg ? 'public' : '',
+          'ticket': reg && scenario != 'plain' ? 'public' : '',
           'receipt': 'private',
           'comment': reg ? '' : 'Решение',
         })!;
@@ -99,7 +129,7 @@ void main() {
           fixture.wrap(
             c,
             ParticipationScreen(
-              key: ValueKey(state),
+              key: ValueKey(scenario),
               entry: row,
               justSubmitted: true,
             ),
@@ -109,7 +139,7 @@ void main() {
         expect(find.text(row.statusLabel), findsOneWidget);
         expect(
           find.byType(QrImageView),
-          state == 'confirmed' ? findsOneWidget : findsNothing,
+          scenario == 'confirmed' ? findsOneWidget : findsNothing,
         );
         expect(
           find.text('Отменить регистрацию'),
@@ -142,6 +172,36 @@ void main() {
     expect(ticket.isPast(DateTime(2035, 5, 14, 15)), isFalse);
     expect(ticket.isPast(DateTime(2035, 5, 15)), isTrue);
   });
+  testWidgets('Заголовки с фото и иллюстрацией выровнены', (tester) async {
+    final c = await fixture.container(
+      profile: const StudentProfile(completed: true),
+    );
+    addTearDown(c.dispose);
+    final photo = Post.tryParse(
+      fixture.samplePost(title: 'Фото', gallery: ['cover.jpg']),
+    )!;
+    final art = Post.tryParse(fixture.samplePost(title: 'Иллюстрация'))!;
+    expect(photo.photos, isNotEmpty);
+    expect(art.photos, isEmpty);
+    await tester.pumpWidget(
+      fixture.wrap(
+        c,
+        Scaffold(
+          body: Column(
+            children: [
+              PostCard(post: photo, onTap: () {}),
+              PostCard(post: art, onTap: () {}),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text(photo.title)).dx,
+      tester.getTopLeft(find.text(art.title)).dx,
+    );
+  });
+
   test('Post cache keeps registration distinct from end of event', () {
     final p = Post.tryParse(
       fixture.samplePost(
@@ -244,7 +304,12 @@ void main() {
       expect(find.text('Аналитик'), findsNothing);
       await tester.tap(find.text('Моё'));
       await tester.pumpAndSettle();
-      expect(find.text('Закладки'), findsOneWidget);
+      expect(find.text('Открыть поиск'), findsOneWidget);
+      expect(find.text('Все · 0'), findsNothing);
+      expect(find.text('Мои заявки'), findsNothing);
+      await tester.tap(find.text('Открыть поиск'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

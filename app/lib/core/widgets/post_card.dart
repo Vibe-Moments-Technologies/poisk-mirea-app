@@ -60,7 +60,7 @@ class PostCard extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!agenda || MediaQuery.sizeOf(context).width >= 365)
+            if (!agenda || MediaQuery.sizeOf(context).width >= 365) ...[
               PostCover(
                 post: post,
                 size: agenda
@@ -68,9 +68,9 @@ class PostCard extends ConsumerWidget {
                     : MediaQuery.sizeOf(context).width < 355
                     ? 62
                     : 78,
-                wide: !agenda,
               ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

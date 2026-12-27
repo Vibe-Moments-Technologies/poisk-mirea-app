@@ -59,13 +59,11 @@ class _ParticipationScreenState extends ConsumerState<ParticipationScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Отменить регистрацию?'),
-        content: const Text(
-          'Место освободится, а билет перестанет действовать.',
-        ),
+        content: const Text('Ваше место освободится.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Оставить билет'),
+            child: const Text('Оставить регистрацию'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -87,11 +85,16 @@ class _ParticipationScreenState extends ConsumerState<ParticipationScreen> {
     final active =
         item.registered &&
         item.state == 'confirmed' &&
-        item.ticket.isNotEmpty &&
         !item.isPast(DateTime.now());
     return Scaffold(
       appBar: AppBar(
-        title: Text(item.registered ? 'Мой билет' : 'Моя заявка'),
+        title: Text(
+          item.registered
+              ? (active && item.ticket.isNotEmpty
+                    ? 'Мой билет'
+                    : 'Моя регистрация')
+              : 'Моя заявка',
+        ),
         actions: [
           IconButton(
             onPressed: busy ? null : () => _sync(),
@@ -131,7 +134,7 @@ class _ParticipationScreenState extends ConsumerState<ParticipationScreen> {
               ),
             if (item.venue != null) Text(item.venue!),
           ],
-          if (active) ...[
+          if (active && item.ticket.isNotEmpty) ...[
             const SizedBox(height: 20),
             Center(
               child: QrImageView(

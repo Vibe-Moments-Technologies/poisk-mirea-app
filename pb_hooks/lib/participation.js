@@ -67,8 +67,10 @@ function submit(e, requested, data) {
     if (registration) {
       const limit = form.getInt('capacity');
       if (limit && app.countRecords(table,$dbx.hashExp({form:id,post:postId}),$dbx.exp("state!='cancelled'"))>=limit) invalid('Свободных мест нет.');
-      reply.ticket = $security.randomString(16);
-      row.set('ticket',reply.ticket);
+      if (post.issue_qr) {
+        reply.ticket = $security.randomString(16);
+        row.set('ticket',reply.ticket);
+      }
     }
     app.save(row);
     reply.id = row.id;

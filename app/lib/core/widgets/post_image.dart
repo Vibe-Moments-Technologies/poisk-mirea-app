@@ -10,21 +10,18 @@ class PostCover extends StatelessWidget {
     super.key,
     required this.post,
     required this.size,
-    this.wide = false,
   });
   final Post post;
   final double size;
-  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final url = post.photos.firstOrNull;
-    final art = campusArt(artFor(post), fit: BoxFit.cover);
+    final art = campusArt(artFor(post));
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        width: wide && url != null ? size * 1.25 : size,
-        height: size,
+      child: SizedBox.square(
+        dimension: size,
         child: url == null
             ? art
             : AppNetworkImage(

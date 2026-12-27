@@ -81,8 +81,7 @@ class _OrganizationsScreenState extends ConsumerState<OrganizationsScreen> {
       body: Stack(
         children: [
           RefreshIndicator(
-            onRefresh: () =>
-                ref.read(organizationsProvider.notifier).refresh(),
+            onRefresh: () => ref.read(organizationsProvider.notifier).refresh(),
             child: PinnedHeaderScreen(
               title: 'Организации',
               showBack: widget.showBack,
@@ -104,8 +103,10 @@ class _OrganizationsScreenState extends ConsumerState<OrganizationsScreen> {
               slivers: [
                 if (orgsState.offline)
                   SliverToBoxAdapter(
-                    child: _OfflineBanner(onRefresh: () =>
-                        ref.read(organizationsProvider.notifier).refresh()),
+                    child: _OfflineBanner(
+                      onRefresh: () =>
+                          ref.read(organizationsProvider.notifier).refresh(),
+                    ),
                   ),
                 if (loading)
                   SliverPadding(
@@ -128,14 +129,18 @@ class _OrganizationsScreenState extends ConsumerState<OrganizationsScreen> {
                             Icon(
                               Icons.apartment_rounded,
                               size: 48,
-                              color: AppColors.secondaryLight
-                                  .withValues(alpha: 0.6),
+                              color: AppColors.secondaryLight.withValues(
+                                alpha: 0.6,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              _query.isEmpty
+                              _query.isEmpty &&
+                                      !_withContacts &&
+                                      _source == null
                                   ? 'Организаций пока нет'
-                                  : 'Никого не нашлось',
+                                  : 'Ничего не найдено',
+                              textAlign: TextAlign.center,
                               style: AppText.headline,
                             ),
                             if (_withContacts || _source != null) ...[
@@ -160,20 +165,21 @@ class _OrganizationsScreenState extends ConsumerState<OrganizationsScreen> {
                           RevealOnMount(child: _OrgCard(org: orgs[i])),
                     ),
                   ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      pad,
-                      16,
-                      pad,
-                      AppInsets.scrollBottom(context),
-                    ),
-                    child: ListTail(
-                      isEmpty: false,
-                      footer: 'Найдено организаций: ${orgs.length}',
+                if (orgs.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        pad,
+                        16,
+                        pad,
+                        AppInsets.scrollBottom(context),
+                      ),
+                      child: ListTail(
+                        isEmpty: false,
+                        footer: 'Найдено организаций: ${orgs.length}',
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -189,9 +195,9 @@ class _OrganizationsScreenState extends ConsumerState<OrganizationsScreen> {
   }
 
   void _resetFilters() => setState(() {
-        _source = null;
-        _withContacts = false;
-      });
+    _source = null;
+    _withContacts = false;
+  });
 
   /// Фильтр-шторка: источник (вуз/партнёры) и контакты.
   Future<void> _openFilters() async {
@@ -322,8 +328,11 @@ class _OfflineBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off_rounded,
-              size: 16, color: AppColors.warning),
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 16,
+            color: AppColors.warning,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -349,10 +358,13 @@ List<Organization> _filtered(
   final q = query.trim().toLowerCase();
   return orgs
       .where((o) => source == null || o.type == source)
-      .where((o) => !withContacts ||
-          (o.contactEmail ?? '').isNotEmpty ||
-          (o.contactPhone ?? '').isNotEmpty ||
-          (o.website ?? '').isNotEmpty)
+      .where(
+        (o) =>
+            !withContacts ||
+            (o.contactEmail ?? '').isNotEmpty ||
+            (o.contactPhone ?? '').isNotEmpty ||
+            (o.website ?? '').isNotEmpty,
+      )
       .where((o) => q.isEmpty || o.name.toLowerCase().contains(q))
       .toList();
 }
@@ -385,9 +397,9 @@ class _OrgCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          appRoute(context, OrgScreen(organization: org)),
-        ),
+        onTap: () =>
+            Navigator.of(context)
+                .push(appRoute(context, OrgScreen(organization: org))),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -407,16 +419,19 @@ class _OrgCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       org.isPartner ? 'Партнёр' : 'Подразделение вуза',
-                      style: AppText.footnote
-                          .copyWith(color: AppColors.secondaryLight),
+                      style: AppText.footnote.copyWith(
+                        color: AppColors.secondaryLight,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded,
-                  color: AppColors.secondaryLight),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.secondaryLight,
+              ),
             ],
           ),
         ),
@@ -428,10 +443,11 @@ class _OrgCard extends StatelessWidget {
     if (org.logoUrl == null || org.logoUrl!.isEmpty) {
       return CircleAvatar(
         radius: 24,
-        backgroundColor:
-            Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+        backgroundColor: Theme.of(context).colorScheme.primary
+            .withValues(alpha: 0.12),
         child: Text(
           org.name.isNotEmpty ? org.name[0] : '?',
+          textAlign: TextAlign.center,
           style: AppText.headline,
         ),
       );

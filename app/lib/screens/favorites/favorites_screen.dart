@@ -98,103 +98,137 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
           ),
           onTap: () => history(title, values),
         );
-    Widget discover(String title) => Material(
-      color: colors.surfaceContainer,
-      borderRadius: BorderRadius.circular(15),
-      child: ListTile(
-        title: Text(
-          title,
-          style: TextStyle(color: colors.primary, fontWeight: FontWeight.w600),
-        ),
-        trailing: Icon(Icons.arrow_forward, color: colors.primary),
-        onTap: _search,
-      ),
-    );
+    final empty = ids.isEmpty && all.isEmpty;
     return Scaffold(
       body: PinnedHeaderScreen(
         title: 'Моё',
         showBack: widget.showBack,
         actions: [
-          HeaderAction(
-            icon: Icons.search_rounded,
-            tooltip: 'Поиск',
-            onTap: _search,
-          ),
+          if (!empty)
+            HeaderAction(
+              icon: Icons.search_rounded,
+              tooltip: 'Поиск',
+              onTap: _search,
+            ),
         ],
         slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(pad, 8, pad, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (events.isEmpty)
-                    discover('Найти событие')
-                  else
-                    _Ticket(
-                      events.first,
-                      onOpen:
-                          events.first.canSync ||
-                              byId[events.first.postId] == null
-                          ? null
-                          : () => Navigator.of(context).push(
-                              appRoute(
-                                context,
-                                PostDetailScreen(
-                                  post: byId[events.first.postId]!,
+          if (empty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 24,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: campusArt('cat', size: 108),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'Здесь пока пусто',
+                        style: AppText.title,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Здесь будут ваши закладки, регистрации, заявки и ответы на опросы.',
+                        textAlign: TextAlign.center,
+                        style: AppText.body.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      FilledButton.icon(
+                        onPressed: _search,
+                        icon: const Icon(Icons.search_rounded),
+                        label: const Text('Открыть поиск'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(pad, 8, pad, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (events.isNotEmpty)
+                      _Ticket(
+                        events.first,
+                        onOpen:
+                            events.first.canSync ||
+                                byId[events.first.postId] == null
+                            ? null
+                            : () => Navigator.of(context).push(
+                                appRoute(
+                                  context,
+                                  PostDetailScreen(
+                                    post: byId[events.first.postId]!,
+                                  ),
                                 ),
                               ),
-                            ),
-                    ),
-                  if (events.length > 1)
-                    line('Все мои события', Icons.event_outlined, events),
-                  const SizedBox(height: 14),
-                  CampusHeading(
-                    'Мои заявки',
-                    action: 'Все · ${apps.length}',
-                    onTap: () => history('Мои заявки', apps),
-                  ),
-                  if (apps.isEmpty)
-                    Text(
-                      'Пока нет отправленных заявок',
-                      style: TextStyle(color: colors.onSurfaceVariant),
-                    )
-                  else
-                    _SubmissionCard(
-                      submission: apps.first,
-                      onTap: () => _FormsList._showAnswers(context, apps.first),
-                    ),
-                  const SizedBox(height: 14),
-                  CampusHeading(
-                    'Закладки',
-                    action: 'Все · ${ids.length}',
-                    onTap: () => _list('Закладки', const _FavoritesList()),
-                  ),
-                  if (ids.isEmpty)
-                    discover('Найти что-нибудь интересное')
-                  else if (posts.isEmpty && feed.loading)
-                    const LinearProgressIndicator()
-                  else if (posts.isEmpty)
-                    TextButton(
-                      onPressed: () =>
-                          ref.read(feedProvider.notifier).refresh(),
-                      child: const Text('Обновить закладки'),
-                    ),
-                  for (final p in posts.take(2))
-                    PostCard(
-                      post: p,
-                      onTap: () => Navigator.of(context)
-                          .push(appRoute(context, PostDetailScreen(post: p))),
-                    ),
-                  const SizedBox(height: 16),
-                  const Divider(height: 1),
-                  line('История участия', Icons.history_rounded, past),
-                  const Divider(height: 1),
-                  line('Пройденные опросы', Icons.poll_outlined, polls),
-                ],
+                      ),
+                    if (events.length > 1)
+                      line('Все мои события', Icons.event_outlined, events),
+                    if (apps.isNotEmpty) ...[
+                      if (events.isNotEmpty) const SizedBox(height: 14),
+                      CampusHeading(
+                        'Мои заявки',
+                        action: 'Все · ${apps.length}',
+                        onTap: () => history('Мои заявки', apps),
+                      ),
+                      _SubmissionCard(
+                        submission: apps.first,
+                        onTap: () =>
+                            _FormsList._showAnswers(context, apps.first),
+                      ),
+                    ],
+                    if (ids.isNotEmpty) ...[
+                      if (events.isNotEmpty || apps.isNotEmpty)
+                        const SizedBox(height: 14),
+                      CampusHeading(
+                        'Закладки',
+                        action: 'Все · ${ids.length}',
+                        onTap: () => _list('Закладки', const _FavoritesList()),
+                      ),
+                      if (posts.isEmpty && feed.loading)
+                        const LinearProgressIndicator()
+                      else if (posts.isEmpty)
+                        TextButton(
+                          onPressed: () =>
+                              ref.read(feedProvider.notifier).refresh(),
+                          child: const Text('Обновить закладки'),
+                        ),
+                      for (final p in posts.take(2))
+                        PostCard(
+                          post: p,
+                          onTap: () => Navigator.of(
+                            context,
+                          ).push(appRoute(context, PostDetailScreen(post: p))),
+                        ),
+                    ],
+                    if (past.isNotEmpty || polls.isNotEmpty)
+                      const SizedBox(height: 16),
+                    if (past.isNotEmpty) ...[
+                      const Divider(height: 1),
+                      line('История участия', Icons.history_rounded, past),
+                    ],
+                    if (polls.isNotEmpty) ...[
+                      const Divider(height: 1),
+                      line('Пройденные опросы', Icons.poll_outlined, polls),
+                    ],
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -462,7 +496,9 @@ class _FormsList extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               _formDate(s.submittedAt),
-              style: AppText.caption.copyWith(color: AppColors.secondaryLight),
+              style: AppText.caption.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 16),
             for (final e in s.answers.entries)
@@ -474,7 +510,7 @@ class _FormsList extends StatelessWidget {
                     Text(
                       s.questionLabel(e.key),
                       style: AppText.caption.copyWith(
-                        color: AppColors.secondaryLight,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -524,7 +560,8 @@ class _EmptyTab extends StatelessWidget {
               Icon(
                 icon,
                 size: 56,
-                color: AppColors.secondaryLight.withValues(alpha: 0.6),
+                color: Theme.of(context).colorScheme.onSurfaceVariant
+                    .withValues(alpha: 0.6),
               ),
               const SizedBox(height: 12),
               Text(title, style: AppText.headline),
@@ -533,7 +570,7 @@ class _EmptyTab extends StatelessWidget {
                 text,
                 textAlign: TextAlign.center,
                 style: AppText.footnote.copyWith(
-                  color: AppColors.secondaryLight,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -586,7 +623,7 @@ class _SubmissionCard extends StatelessWidget {
                     Text(
                       '${submission.statusLabel} · ${_formDate(submission.submittedAt)}',
                       style: AppText.caption.copyWith(
-                        color: AppColors.secondaryLight,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

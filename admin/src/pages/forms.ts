@@ -43,7 +43,7 @@ export function formState(f: Form, now = Date.now()): 'active' | 'closed' | 'exp
 // anon_survey  — анонимный опрос: без вопросов о студенте, метка «анонимный»
 // application  — анкета-заявка: кнопка «Заполнить анкету» в карточке мероприятия
 const FORM_KINDS: Record<string, { label: string; sub: string }> = {
-  registration: {label:'Регистрация',sub:'После отправки участник получит билет с QR-кодом.'},
+  registration: {label:'Регистрация',sub:'QR-билеты включаются в карточке мероприятия.'},
   application: {label:'Заявка',sub:'Студент отправит заявку на рассмотрение.'},
   survey: { label: 'Опрос', sub: 'Голосование или обратная связь: живёт в разделе опросов без карточки поста. Можно запросить данные из профиля.' },
   anon_survey: { label: 'Анонимный опрос', sub: 'Без данных студента: вопросы о профиле недоступны, в приложении метка «анонимный».' },
@@ -392,7 +392,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
           <label>Сообщение после закрытия<textarea id="f-result" rows="3" placeholder="Спасибо! Победило название «Полёт». Итоги: 42% голосов…">${esc(form?.result_text ?? '')}</textarea></label>
         </div>
       </div>`}
-      ${key==='registration'?`<label>Мест на одно событие<input type="number" step="1" min="0" max="1000000" id="f-capacity" value="${form?.capacity??0}"/><span class="hint">0 — без ограничения. Каждый участник получает один билет.</span></label>`:''}
+      ${key==='registration'?`<label>Мест на одно событие<input type="number" step="1" min="0" max="1000000" id="f-capacity" value="${form?.capacity??0}"/><span class="hint">0 — без ограничения.</span></label>`:''}
       <fieldset><legend>Вопросы</legend>
         <label>Добавить готовый набор вопросов<select id="f-template"><option value="">Выберите шаблон</option>${Object.entries(availableTemplates).map(([key,t]) => `<option value="${key}">${esc(t.title)}</option>`).join('')}</select></label>
         <button class="btn" id="f-apply-template" type="button">Добавить вопросы шаблона</button>
@@ -1128,7 +1128,7 @@ export async function renderFormPage(el: HTMLElement, formId: string, sub = 'inf
       if(key==='survey') return '';
       const state=esc(states[r.state??'']??'');
       if(key==='registration') return `<td><span class="badge">${state}</span>
-        ${r.state==='confirmed'?`<button class="btn auto" data-scan="${r.id}">Отметить вход</button>`:''}
+        ${r.state==='confirmed' && r.ticket?`<button class="btn auto" data-scan="${r.id}">Отметить вход</button>`:''}
         </td>`;
       return `<td><div class="flow-review">
         <select aria-label="Решение">${['pending','approved','rejected'].map(s=>`<option value="${s}" ${r.state===s?'selected':''}>${states[s]}</option>`).join('')}</select>

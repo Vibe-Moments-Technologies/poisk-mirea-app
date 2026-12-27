@@ -34,7 +34,7 @@ class _RootShellState extends ConsumerState<RootShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(profileProvider).completed) {
+      if (mounted) {
         ref.read(profileProvider.notifier).refreshGroupDetails();
       }
     });

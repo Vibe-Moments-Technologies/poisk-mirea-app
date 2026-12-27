@@ -47,21 +47,29 @@ class ProfileNotifier extends Notifier<StudentProfile> {
 
   Future<bool> setGroup(String value) async {
     final group = AcademicGroup.normalize(value);
-    if (group.isNotEmpty && group == state.group) return refreshGroupDetails();
+    if (group.isNotEmpty && group == state.group) return refreshGroupDetails(useCache: true);
     await save(state.copyWith(group: group, clearGroup: group.isEmpty,
       clearInstitute: true, clearDepartment: true, clearLevel: true, clearCourse: true));
-    return refreshGroupDetails();
+    return refreshGroupDetails(useCache: true);
   }
 
-  Future<bool> refreshGroupDetails() async {
+  Future<bool> refreshGroupDetails({bool useCache = false}) async {
     final group = state.group;
-    if (group == null || group.isEmpty) return false;
+    final store = ref.read(localStoreProvider);
     try {
-      final entry = await ref.read(postsRepoProvider).fetchAcademicGroup(group);
-      if (!ref.mounted || state.group != group || entry == null) return false;
-      if (state.institute != entry.institute || state.department != entry.department || state.level != entry.level) {
+      final fresh = useCache && store.cachedGroups.isNotEmpty ? null : await ref.read(postsRepoProvider).fetchAcademicGroups();
+      if (fresh != null) await store.cacheGroups(fresh);
+    } catch (_) {
+      // Keep the last complete directory for offline use.
+    }
+    if (!ref.mounted || state.group != group || group == null || group.isEmpty) return false;
+    try {
+      final entries = store.cachedGroups.map((r) => AcademicGroup.fromJson(r as Map<String,dynamic>)).toList();
+      final entry = AcademicGroup.resolve(entries, group);
+      if (entry == null) return false;
+      if (state.institute != entry.institute || state.department != entry.department || state.level != entry.level || state.direction != entry.direction) {
         await save(state.copyWith(institute: entry.institute, department: entry.department,
-          level: entry.level));
+          direction: entry.direction ?? '', level: entry.level));
       }
       return true;
     } catch (_) {

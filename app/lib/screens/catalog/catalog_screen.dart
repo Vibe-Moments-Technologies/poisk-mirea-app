@@ -240,7 +240,12 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               value: p,
             ),
           for (final f in forms)
-            (title: f.title, date: f.endDate, deadline: f.endDate, value: f),
+            (
+              title: f.title,
+              date: f.isFinished ? null : f.endDate,
+              deadline: f.isFinished ? null : f.endDate,
+              value: f,
+            ),
         ];
     final order = _filters.sortByPopularity ? 'Популярные' : _order;
     final last = DateTime(9999);

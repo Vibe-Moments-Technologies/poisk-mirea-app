@@ -163,6 +163,8 @@ class ProfileScreen extends ConsumerWidget {
                     ? () => _pickInstitute(context, ref, profile)
                     : null,
               ),
+              if (profile.direction?.isNotEmpty == true)
+                SettingsTile(icon: Icons.route_outlined, title: 'Направление', subtitle: profile.direction!, onTap: null),
               SettingsTile(
                 icon: Icons.chair_rounded,
                 title: 'Кафедра',

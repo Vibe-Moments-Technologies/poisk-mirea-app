@@ -28,7 +28,7 @@ const CATS: Cat[] = [
     name: 'Институты',
     collection: 'institutes',
     title: 'Институты',
-    sub: 'Шаг «Ваш институт» в опросе при входе. Плитка показывает short, если задан.',
+    sub: 'Сокращение используется в профиле, анкетах и справочнике групп.',
     hasShort: true,
     hasCode: true,
   },
@@ -37,7 +37,7 @@ const CATS: Cat[] = [
     name: 'Уровни обучения',
     collection: 'levels',
     title: 'Уровни обучения',
-    sub: 'Шаг «Уровень и курс»: абитуриент, бакалавриат…',
+    sub: 'Список для профиля, кодов групп и аудитории публикаций.',
     hasShort: false,
     hasCode: true,
   },
@@ -68,7 +68,7 @@ export async function renderCatalogs(el: HTMLElement, tab = 'institutes', canMan
           <a class="settings-tile" href="#/catalogs?tab=institutes"><span class="settings-icon">${icon('building', 20)}</span><span class="settings-copy"><b>Институты</b><small>Название и аббревиатура</small></span>${icon('right', 16)}</a>
           <a class="settings-tile" href="#/catalogs?tab=levels"><span class="settings-icon">${icon('chart', 20)}</span><span class="settings-copy"><b>Уровни обучения</b><small>Бакалавриат, магистратура…</small></span>${icon('right', 16)}</a>
           <a class="settings-tile" href="#/catalogs?tab=interests"><span class="settings-icon">${icon('sparkle', 20)}</span><span class="settings-copy"><b>Интересы</b><small>Темы для профиля студента</small></span>${icon('right', 16)}</a>
-          <a class="settings-tile" href="#/catalogs?tab=academic_groups"><span class="settings-icon">${icon('clipboard', 20)}</span><span class="settings-copy"><b>Учебные группы</b><small>Институт, кафедра и уровень</small></span>${icon('right', 16)}</a>
+          <a class="settings-tile" href="#/catalogs?tab=academic_groups"><span class="settings-icon">${icon('clipboard', 20)}</span><span class="settings-copy"><b>Учебные группы</b><small>Коды групп, направления и импорт CSV</small></span>${icon('right', 16)}</a>
         </div>
       </section>
       <section class="settings-section"><div class="settings-section-title"><div><span class="eyebrow">ДЛЯ ПУБЛИКАЦИЙ</span><h2>Структура каталога</h2></div><span>Как контент распределяется в приложении</span></div>
@@ -81,7 +81,7 @@ export async function renderCatalogs(el: HTMLElement, tab = 'institutes', canMan
       <div class="settings-note">Кампусы, форматы и направления публикаций пока заданы в приложении как постоянные значения. Их нельзя менять здесь; управление ими потребует отдельного обновления приложения.</div>`;
     return;
   }
-  if (tab === 'academic_groups') return renderAcademicGroups(el);
+  if (tab === 'academic_groups') return renderAcademicGroups(el, canManageHome);
   if (tab === 'content_types') return renderContentTypes(el);
   const cat = CATS.find((c) => c.key === tab) ?? CATS[0];
   el.innerHTML = `<h2>Данные приложения</h2>${skeletonTable(3)}`;
@@ -104,7 +104,7 @@ export async function renderCatalogs(el: HTMLElement, tab = 'institutes', canMan
       <div class="row-between"><div><span class="eyebrow">ДАННЫЕ СТУДЕНТА</span><h1>${cat.title}</h1></div>
       <button class="btn btn-primary auto" id="c-new">${icon('plus', 16)} Добавить</button></div></div>
     <div class="settings-tabs">${CATS.map((c) => `<a href="#/catalogs?tab=${c.key}" class="${c.key === cat.key ? 'on' : ''}">${c.name}</a>`).join('')}</div>
-    <p class="muted">${cat.sub} Скрытые записи (${rows.filter((r) => !r.is_active).length}) в опросе не показываются.</p>
+    <p class="muted">${cat.sub} Скрытые записи (${rows.filter((r) => !r.is_active).length}) в списках выбора не показываются.</p>
     ${
       rows.length === 0
         ? emptyState('Пусто', 'Добавьте первый элемент — он появится в опросе приложения.')
@@ -131,7 +131,7 @@ export async function renderCatalogs(el: HTMLElement, tab = 'institutes', canMan
         ${cat.key === 'interests' ? `<label>Тема<input id="c-category" maxlength="80" value="${esc(cur?.category ?? '')}" placeholder="Например: Технологии, Карьера, Студенческая жизнь" /></label>` : ''}
         ${cat.hasShort ? `<label>Аббревиатура (на плитке)<input id="c-short" value="${esc(cur?.short ?? '')}" placeholder="ИИТ" /></label>` : ''}
         ${cat.hasCode ? `<label>Код (латиница)<input id="c-code" value="${esc(cur?.code ?? '')}" placeholder="IIT" style="font-family:ui-monospace,Consolas,monospace" /></label>` : ''}
-        <label class="row-inline"><input id="c-active" type="checkbox" ${cur ? (cur.is_active ? 'checked' : '') : 'checked'} /> Показывать в опросе</label>
+        <label class="row-inline"><input id="c-active" type="checkbox" ${cur ? (cur.is_active ? 'checked' : '') : 'checked'} /> Показывать в приложении</label>
       </div>
       <div class="row">
         <button class="btn btn-primary auto" id="c-save">${icon('check', 16)} Сохранить</button>
@@ -189,7 +189,7 @@ export async function renderCatalogs(el: HTMLElement, tab = 'institutes', canMan
         const r = rows.find((x) => x.id === b.dataset.menu)!;
         openMenu(b, [
             {
-              label: r.is_active ? 'Скрыть из опроса' : 'Показывать',
+              label: r.is_active ? 'Скрыть из приложения' : 'Показывать',
               icon: r.is_active ? 'unpublish' : 'send',
               action: async () => {
                 try {

@@ -45,6 +45,7 @@ export interface Post {
   published_at: string;
   organization: string;
   form: string;
+  issue_qr?: boolean;
   post_id: string;
   author_name: string;
   gallery: string[] | null;

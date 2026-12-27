@@ -46,8 +46,10 @@ class FormView extends ConsumerStatefulWidget {
     this.responsesCount,
     this.capacity=0,
     this.studentPrefill = const {},
+    this.instituteTitles,
   });
 
+  final List<String>? instituteTitles;
   final FormDefinition form;
 
   /// Нажата кнопка «Отправить» (последняя страница). Валидация уже
@@ -254,7 +256,7 @@ class _FormViewState extends ConsumerState<FormView> {
                   child: Text(
                     'Анкета пуста',
                     style: AppText.footnote
-                        .copyWith(color: AppColors.secondaryLight),
+                        .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 )
               : ListView(
@@ -350,12 +352,12 @@ class _FormViewState extends ConsumerState<FormView> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.how_to_reg_rounded,
-                          size: 13, color: AppColors.secondaryLight),
+                          size: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       const SizedBox(width: 4),
                       Text(
                         widget.countLabel,
                         style: AppText.caption
-                            .copyWith(color: AppColors.secondaryLight),
+                            .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -377,7 +379,7 @@ class _FormViewState extends ConsumerState<FormView> {
   /// Институты для student-поля «institute»: варианты из локального
   /// справочника Catalogs, если профиль не подставил значение.
   List<String> get _instituteTitles =>
-      [for (final i in Catalogs.institutes) i.title];
+      widget.instituteTitles ?? [for (final i in Catalogs.institutes) i.short];
 
   /// Номер вопроса на странице: сквозная нумерация по анкете — вопросы
   /// на 2-й странице не начинаются с «1.» заново (контекст не теряется).
@@ -482,7 +484,7 @@ class _Question extends StatelessWidget {
           Text(
             description,
             style: AppText.footnote.copyWith(
-              color: AppColors.secondaryLight,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               height: 1.4,
             ),
           ),
@@ -760,7 +762,7 @@ class _Question extends StatelessWidget {
                       ? Icons.star_rounded
                       : Icons.star_outline_rounded,
                   size: 34,
-                  color: v <= selected ? accent : AppColors.secondaryLight,
+                  color: v <= selected ? accent : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
@@ -1119,8 +1121,8 @@ class _PickerField extends StatelessWidget {
               Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 10),
               Expanded(child: Text(text, style: AppText.body)),
-              const Icon(Icons.expand_more_rounded,
-                  size: 20, color: AppColors.secondaryLight),
+              Icon(Icons.expand_more_rounded,
+                  size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ],
           ),
         ),

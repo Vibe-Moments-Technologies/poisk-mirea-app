@@ -33,26 +33,13 @@ export const CAMPUSES = [
   { id: 'stromynka', title: 'Стромынка' },
 ];
 
-export const INSTITUTES = [
-  { id: 'ikb', short: 'ИКБ' },
-  { id: 'iii', short: 'ИИИ' },
-  { id: 'iit', short: 'ИИТ' },
-  { id: 'itu', short: 'ИТУ' },
-  { id: 'iptip', short: 'ИПТИП' },
-  { id: 'itht', short: 'ИТХТ' },
-  { id: 'iri', short: 'ИРИ' },
-  { id: 'kpk', short: 'КПК' },
-  { id: 'pish', short: 'ПИШ' },
-  { id: 'fryazino', short: 'Фрязино' },
-];
+import { pbList } from './pb';
 
-export const DIRECTIONS = [
-  { id: 'applicant', title: 'Абитуриент' },
-  { id: 'bachelor', title: 'Бакалавриат' },
-  { id: 'specialist', title: 'Специалитет' },
-  { id: 'master', title: 'Магистратура' },
-  { id: 'postgrad', title: 'Аспирантура' },
-  { id: 'graduate', title: 'Выпускник' },
-  { id: 'teacher', title: 'Преподаватель' },
-  { id: 'any', title: 'Не важно' },
-];
+export async function educationOptions(collection:'institutes'|'levels', selected:string[] = []) {
+  const {items} = await pbList<{code:string; short?:string; title:string; is_active:boolean}>(collection);
+  const options = items.filter(i=>i.is_active).map(i=>({id:i.code.toLowerCase(), title:i.short || i.title}));
+  for (const id of selected ?? []) {
+    if (!options.some(i=>i.id===id)) options.push({id,title:id+' (архив)'});
+  }
+  return options;
+}

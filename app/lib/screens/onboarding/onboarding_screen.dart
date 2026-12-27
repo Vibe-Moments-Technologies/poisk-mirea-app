@@ -106,32 +106,39 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           padding: const EdgeInsets.all(24),
           children: [
             if (_step == 0) ...[
-              const SizedBox(height: 40),
+              const SizedBox(height: 12),
               Icon(
                 Icons.school_outlined,
-                size: 72,
+                size: 64,
                 color: theme.colorScheme.primary,
               ),
-              const SizedBox(height: 32),
-              Text('Поиск МИРЭА', style: theme.textTheme.headlineLarge),
-              const SizedBox(height: 16),
-              const Text('Ваша студенческая жизнь — в одном месте.'),
-              const SizedBox(height: 32),
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.event_outlined),
-                title: Text('Мероприятия и возможности'),
-                subtitle: Text('События института, стажировки и вакансии'),
+              const SizedBox(height: 20),
+              Text(
+                'Поиск МИРЭА',
+                style: theme.textTheme.headlineLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1,
+                ),
               ),
-              const ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.fact_check_outlined),
-                title: Text('Опросы и заявки'),
-                subtitle: Text('Участвуйте и заполняйте анкеты быстрее'),
+              const SizedBox(height: 16),
+              const Text(
+                'Находите события и стажировки, подавайте заявки и участвуйте в опросах.',
               ),
               const SizedBox(height: 24),
+              Text(
+                'Зачем заполнять профиль?',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
               const Text(
-                'Без регистрации. Личные данные хранятся на устройстве; перед отправкой анкеты вы сможете проверить ответы.',
+                'Мы подберём рекомендации и подставим ваши данные в анкеты. Перед отправкой их можно изменить.',
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Профиль хранится на устройстве. Аккаунт не нужен.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ] else ...[
               Text('Шаг $_step из 3', style: theme.textTheme.labelLarge),

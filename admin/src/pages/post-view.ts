@@ -1,7 +1,7 @@
 import { domain, domains } from '../participation';
 import { pb, pbList, fileUrl } from '../pb';
 import type { Post, Form, FormResponse } from '../types';
-import { POST_TYPES, LEGACY_POST_TYPES, FORMATS, ORG_TYPES, CAMPUSES, INSTITUTES, DIRECTIONS } from '../catalogs';
+import { POST_TYPES, LEGACY_POST_TYPES, FORMATS, ORG_TYPES, CAMPUSES, educationOptions } from '../catalogs';
 import { loadContentTypes } from '../content-types';
 import { esc, safeWebUrl, mdToHtml, fmtDayHuman, stateBadge, postState, skeletonTable } from '../ui';
 import { icon } from '../icons';
@@ -22,10 +22,15 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
     return;
   }
   let p: Post;
+  let institutes, levels;
   let responses = 0;
   let section = 'application';
   try {
     p = await pb<Post>(`/api/collections/posts/records/${id}?expand=organization`);
+    [institutes, levels] = await Promise.all([
+      educationOptions('institutes', p.institutes ?? []),
+      educationOptions('levels', p.directions ?? []),
+    ]);
     if (p.form) {
       const f=await pb<Form>('/api/collections/forms/records/'+p.form);
       const key=domain(f);
@@ -116,8 +121,8 @@ export async function renderPostView(el: HTMLElement, id: string | null, back: (
           ${externalUrl ? `<dt>Ссылка</dt><dd><a href="${esc(externalUrl)}" target="_blank" rel="noopener noreferrer">${esc(externalUrl)}</a></dd>` : ''}
           ${p.form ? '<dt>Отклик</dt><dd>'+cta+'</dd>' : ''}
           <dt>Кампусы</dt><dd>${esc(label(p.campuses, CAMPUSES))}</dd>
-          <dt>Институты</dt><dd>${esc(label(p.institutes, INSTITUTES))}</dd>
-          <dt>Направления</dt><dd>${esc(label(p.directions, DIRECTIONS))}</dd>
+          <dt>Институты</dt><dd>${esc(label(p.institutes, institutes))}</dd>
+          <dt>Уровни обучения</dt><dd>${esc(label(p.directions, levels))}</dd>
           ${org?.contact_email || org?.contact_phone ? `<dt>Контакты</dt><dd>${esc(org.contact_name ?? '')} ${esc(org.contact_email ?? '')} ${esc(org.contact_phone ?? '')}</dd>` : ''}
         </dl>
         <div class="error" id="pverr"></div>

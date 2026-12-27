@@ -4,7 +4,6 @@ import 'app_http_client.dart';
 import 'form_history.dart';
 import 'local_store.dart';
 import 'models.dart';
-import 'academic_group.dart';
 import 'audience.dart';
 import 'content_type.dart';
 import 'interest_option.dart';
@@ -49,21 +48,18 @@ class PostsRepo {
     }
   }
 
-  Future<AcademicGroup?> fetchAcademicGroup(String name) async {
-    final normalized = AcademicGroup.normalize(name);
-    if (isOffline || !RegExp(r'^[А-ЯA-Z0-9-]{3,30}$').hasMatch(normalized)) {
-      return null;
+  Future<List<dynamic>?> fetchAcademicGroups() async {
+    if (isOffline) return null;
+    final rows = <dynamic>[];
+    for (var page = 1; ; page++) {
+      final bytes = await AppHttpClient.instance.fetchBytes(
+        '$_baseUrl/api/collections/academic_groups/records?filter=is_active%3Dtrue&sort=name&perPage=500&page=$page',
+      );
+      if (bytes == null) return null;
+      final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      rows.addAll(data['items'] as List);
+      if (page >= (data['totalPages'] as int)) return rows;
     }
-    final filter = Uri.encodeComponent('name="$normalized" && is_active=true');
-    final bytes = await AppHttpClient.instance.fetchBytes(
-      '$_baseUrl/api/collections/academic_groups/records?filter=$filter&perPage=1',
-    );
-    if (bytes == null) return null;
-    final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-    final items = data['items'] as List? ?? [];
-    return items.isEmpty
-        ? null
-        : AcademicGroup.fromJson(Map<String, dynamic>.from(items.first as Map));
   }
 
   /// Лента главной: вкладка + поиск + типы, всё фильтруется на сервере.
@@ -418,7 +414,7 @@ class PostsRepo {
           InstituteRef(
             code: (r['code'] as String).toLowerCase(),
             title: r['title'] as String,
-            short: (r['short'] as String?) ?? r['code'] as String,
+            short: (r['short'] as String?)?.trim().isNotEmpty == true ? r['short'] as String : (r['code'] as String).toUpperCase(),
           ),
     ];
   }

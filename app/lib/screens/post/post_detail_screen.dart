@@ -96,7 +96,11 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     // посмотреть итог, а не пройти — FormScreen покажет result_text.
     final formFinished = form?.isFinished ?? false;
     final applyLabel = submission?.canSync == true
-        ? (submission!.registered ? 'Мой билет' : submission.statusLabel)
+        ? (submission!.registered &&
+                  submission.ticket.isNotEmpty &&
+                  submission.state == 'confirmed'
+              ? 'Мой билет'
+              : submission.statusLabel)
         : isSurvey
         ? (formFinished
               ? 'Опрос завершён'
@@ -487,7 +491,7 @@ class _FactsPanel extends StatelessWidget {
       if (post.deadline != null)
         _Fact(
           Icons.hourglass_bottom_rounded,
-          'Приём заявок до',
+          post.formInstantRegistration ? 'Регистрация до' : 'Приём заявок до',
           dateWithTime(post.deadline!),
         ),
       // «Проведение» — период самого события (может быть несколько дней).

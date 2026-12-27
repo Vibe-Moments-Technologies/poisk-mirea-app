@@ -62,19 +62,18 @@ class _FormScreenState extends ConsumerState<FormScreen> {
   Map<String, String> _studentPrefill({bool isAnon = false}) {
     if (isAnon) return const {}; // анонимный опрос: профиль не подставляем
     final profile = ref.read(profileProvider);
-    final instituteTitle = profile.institute == null
-        ? ''
-        : (Catalogs.instituteTitle(profile.institute) == 'Институт не указан'
-              ? ''
-              : Catalogs.instituteTitle(profile.institute));
+    final catalog = ref.read(onboardingCatalogProvider).value;
+    final instituteTitle = catalog?.institutes.where((i) => i.code == profile.institute).firstOrNull?.short ??
+        Catalogs.institutes.where((i) => i.id == profile.institute).firstOrNull?.short ?? '';
     return {
       if (profile.fullName != null) 'fio': profile.fullName!,
       if (profile.birthDate != null) 'birth_date': profile.birthDate!,
       if (profile.gender != null) 'gender': profile.gender!,
-      if (profile.level != null) 'level': Catalogs.levelTitle(profile.level),
+      if (profile.level != null) 'level': catalog?.levels.where((l) => l.code == profile.level).firstOrNull?.title ?? Catalogs.levelTitle(profile.level),
       if (profile.semester != null) 'semester': '${profile.semester}',
       if (profile.group != null) 'group': profile.group!,
       if (instituteTitle.isNotEmpty) 'institute': instituteTitle,
+      if (profile.direction?.isNotEmpty == true) 'direction': profile.direction!,
       if (profile.department != null) 'department': profile.department!,
       if (profile.course != null) 'course': '${profile.course}',
     };
@@ -83,6 +82,8 @@ class _FormScreenState extends ConsumerState<FormScreen> {
   /// Сколько студентов уже заполнили анкету (хук PocketBase).
   int? _responsesCount;
   int _capacity = 0;
+  bool _full = false;
+  bool _checking = false;
 
   @override
   void initState() {
@@ -91,6 +92,8 @@ class _FormScreenState extends ConsumerState<FormScreen> {
   }
 
   Future<void> _loadResponsesCount() async {
+    final retry = _full;
+    if (retry) setState(() => _checking = true);
     final n = await ref
         .read(postsRepoProvider)
         .fetchFormResponsesCount(
@@ -99,7 +102,22 @@ class _FormScreenState extends ConsumerState<FormScreen> {
           onCapacity: (value) => _capacity = value,
         );
     if (!mounted) return;
-    setState(() => _responsesCount = n);
+    setState(() {
+      _checking = false;
+      _responsesCount = n;
+      if (n != null) _full = _capacity > 0 && n >= _capacity;
+    });
+    if (retry && _full) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            n == null
+                ? 'Не удалось проверить места'
+                : 'Свободных мест пока нет',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _onSubmit(Map<String, dynamic> answers) async {
@@ -126,7 +144,10 @@ class _FormScreenState extends ConsumerState<FormScreen> {
       return;
     }
     if (result == FormSubmitResult.full) {
-      setState(() => _submitting = false);
+      setState(() {
+        _submitting = false;
+        _full = true;
+      });
       _loadResponsesCount();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Свободных мест больше нет')),
@@ -282,6 +303,32 @@ class _FormScreenState extends ConsumerState<FormScreen> {
       );
     }
 
+    if (form.instantRegistration && _full) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: _BackButton(),
+          title: const Text('Регистрация'),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(form.title, style: AppText.title),
+            const SizedBox(height: 24),
+            Text('Свободных мест нет', style: AppText.headline),
+            const SizedBox(height: 8),
+            const Text(
+              'Если кто-то отменит регистрацию, место снова станет доступно.',
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _checking ? null : _loadResponsesCount,
+              icon: const Icon(Icons.refresh),
+              label: Text(_checking ? 'Проверяем…' : 'Проверить места'),
+            ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -291,10 +338,10 @@ class _FormScreenState extends ConsumerState<FormScreen> {
               ? 'Регистрация'
               : 'Заявка',
         ),
-        titleTextStyle: AppText.headline,
         leading: _BackButton(),
       ),
       body: FormView(
+        instituteTitles: ref.watch(onboardingCatalogProvider).value?.institutes.map((i) => i.short).toList(),
         form: form,
         onSubmit: _onSubmit,
         submitting: _submitting,
@@ -328,11 +375,7 @@ class _DoneScreen extends StatelessWidget {
     final date = _formatDate(submission.submittedAt);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Результат'),
-        titleTextStyle: AppText.headline,
-        leading: _BackButton(),
-      ),
+      appBar: AppBar(title: const Text('Результат'), leading: _BackButton()),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -342,7 +385,7 @@ class _DoneScreen extends StatelessWidget {
               Text(
                 formTitle,
                 style: AppText.headline.copyWith(
-                  color: AppColors.secondaryLight,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 textAlign: TextAlign.center,
                 maxLines: 3,
@@ -368,7 +411,7 @@ class _DoneScreen extends StatelessWidget {
                 'Отправлено $date',
                 textAlign: TextAlign.center,
                 style: AppText.footnote.copyWith(
-                  color: AppColors.secondaryLight,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
               if (responsesCount != null) ...[
@@ -376,7 +419,7 @@ class _DoneScreen extends StatelessWidget {
                 Text(
                   'Всего прошло: $responsesCount',
                   style: AppText.footnote.copyWith(
-                    color: AppColors.secondaryLight,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -386,7 +429,7 @@ class _DoneScreen extends StatelessWidget {
                   submission.successText!,
                   textAlign: TextAlign.center,
                   style: AppText.footnote.copyWith(
-                    color: AppColors.secondaryLight,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -446,11 +489,7 @@ class _ClosedScreen extends StatelessWidget {
     final result = (resultText ?? '').trim();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Результат'),
-        titleTextStyle: AppText.headline,
-        leading: _BackButton(),
-      ),
+      appBar: AppBar(title: const Text('Результат'), leading: _BackButton()),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -496,7 +535,9 @@ class _ClosedScreen extends StatelessWidget {
                 ? 'Отвечать больше нельзя — ответы не принимаются.'
                 : 'Приём ответов закрыт. Спасибо всем участникам!',
             textAlign: TextAlign.center,
-            style: AppText.footnote.copyWith(color: AppColors.secondaryLight),
+            style: AppText.footnote.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           if (result.isNotEmpty) ...[
             const SizedBox(height: 24),

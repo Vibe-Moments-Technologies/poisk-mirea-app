@@ -36,3 +36,13 @@ test('favorite writes require a device key and use idempotent database state', a
   assert.match(app, /visitorId: _store\.deviceId/);
   assert.match(migration, /metric_favorite_added/);
 });
+
+import {readGroups,header} from '../admin/src/group-import.ts';
+test('Group import validates the entire file before upload',()=>{
+  const read=text=>readGroups(text,[{code:'IKB',short:'ИКБ'}],[{code:'specialist',title:'Специалитет'}]);
+  const row='бисо;ИКБ;"Кафедра; ИБ";ИБ;Специалитет';
+  assert.equal(read(header+'\n'+row)[0].institute_code,'ikb');
+  assert.equal(read((header+'\n'+row).replaceAll(';','\t'))[0].name,'БИСО');
+  assert.throws(()=>read(header+'\n'+row+'\n'+row),/повтор/);
+  assert.throws(()=>read(header+'\n'+row.replace('ИКБ','???')),/институт/);
+});

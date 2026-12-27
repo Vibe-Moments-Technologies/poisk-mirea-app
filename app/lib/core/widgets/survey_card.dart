@@ -40,7 +40,7 @@ class SurveyCard extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  campusArt('talk', size: 48),
+                  campusArt('talk', size: 34),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Align(
@@ -113,6 +113,7 @@ class SurveyCard extends ConsumerWidget {
                     ),
                 ],
               ),
+              const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(

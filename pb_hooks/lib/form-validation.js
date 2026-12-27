@@ -1,4 +1,4 @@
-const fields = ['fio', 'group', 'birth_date', 'gender', 'institute', 'department', 'level', 'course', 'semester'];
+const fields = ['fio', 'group', 'birth_date', 'gender', 'institute', 'department', 'direction', 'level', 'course', 'semester'];
 const supported = ['text', 'single', 'multiple', 'bool', 'scale', 'date', 'time', 'integer', 'student', 'note', 'pagebreak', 'instruction'];
 function object(value) {
   if (typeof value === 'string') return JSON.parse(value);

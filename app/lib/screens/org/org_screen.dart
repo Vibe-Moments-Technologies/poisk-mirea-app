@@ -69,7 +69,6 @@ class _OrgScreenState extends ConsumerState<OrgScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Организация'),
-        titleTextStyle: AppText.headline,
         leading: const GlassBackButton(),
       ),
       body: _loading
@@ -80,12 +79,11 @@ class _OrgScreenState extends ConsumerState<OrgScreen> {
                   pad, 8, pad, AppInsets.screenBottom(context)),
               children: [
                 _Header(org: org, postCount: own.length),
-                if ((org.description ?? '').isNotEmpty) ...[
+                if (RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(org.description ?? '')) ...[
                   const SizedBox(height: 20),
                   Text(org.description!,
                       style: AppText.body.copyWith(height: 1.45)),
                 ],
-                const SizedBox(height: 24),
                 _Contacts(org: org),
                 const SizedBox(height: 28),
                 Text('Предложения', style: AppText.title),
@@ -204,6 +202,7 @@ class _Contacts extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const SizedBox(height: 24),
         Text('Контакты', style: AppText.title),
         const SizedBox(height: 12),
         for (final (icon, label, value) in rows)

@@ -1,3 +1,5 @@
+import 'package:mirea_career/data/academic_group.dart';
+import 'package:mirea_career/state/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'widget_smoke_test.dart' as fixture;
 import 'package:flutter/material.dart';
@@ -12,6 +14,20 @@ import 'package:mirea_career/data/content_type.dart';
 import 'package:mirea_career/data/interest_option.dart';
 
 void main() {
+  test('Offline group lookup uses the saved directory across cohorts', () async {
+    final c = await fixture.container(profile: const StudentProfile(completed:true));
+    addTearDown(c.dispose);
+    final store = c.read(localStoreProvider);
+    await store.cacheGroups([{'name':'БИСО','institute_code':'IKB','department':'КБ','direction':'ИБ','level_code':'specialist'}]);
+    final profile = c.read(profileProvider.notifier);
+    expect(await profile.setGroup('бисо-02-23'), isTrue);
+    expect(store.profile.institute,'ikb');
+    expect(store.profile.direction,'ИБ');
+    expect(await profile.setGroup('БИСО-01-25'), isTrue);
+    expect(store.profile.level,'specialist');
+    await profile.setGroup('');
+    expect(store.profile.direction,isNull);
+  });
   test('Interest categories group choices without changing stored titles', () {
     final grouped = groupInterests(const [
       InterestOption('Разработка', 'Технологии'),
@@ -47,6 +63,10 @@ void main() {
     expect(StudentProfile.courseFromGroup('БИСО-02-23', now: DateTime(2026,12,7)), 4);
     expect(StudentProfile.semesterFromGroup('БИСО-02-23', now: DateTime(2026,12,7)), 7);
     expect(StudentProfile.courseFromGroup('БИСО-02-23', now: DateTime(2026,8,31)), 3);
+    expect(StudentProfile.semesterFromGroup('БИСО-02-23', now: DateTime(2027,1,1)), 8);
+    final code = AcademicGroup.fromJson({'name':'БИСО','institute_code':'IKB','direction':'ИБ'});
+    expect(AcademicGroup.resolve([code], 'бисо–09–25')?.direction, 'ИБ');
+    expect(AcademicGroup.resolve([code], 'БИСОА-09-25'), isNull);
     expect(StudentProfile.semesterFromGroup('БИСО-02-23', now: DateTime(2027,2,1)), 8);
     expect(StudentProfile.courseFromGroup('bad'), isNull);
     expect(StudentProfile.courseFromGroup('БИСО-02-29', now: DateTime(2026)), isNull);

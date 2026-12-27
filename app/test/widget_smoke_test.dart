@@ -211,7 +211,10 @@ class _CachedRepo extends PostsRepo {
 
   /// Счётчик прошедших: «сервер» в тестах отдаёт 7.
   @override
-  Future<int?> fetchFormResponsesCount(String formId,{String? postId,void Function(int)? onCapacity}) async => 7;
+  Future<int?> fetchFormResponsesCount(String formId,{String? postId,void Function(int)? onCapacity}) async {
+    if(formId=='sold-out') onCapacity?.call(7);
+    return 7;
+  }
 
   /// Поиск по публичному номеру — в тестовом «сервере» это кэш.
   @override
@@ -371,7 +374,7 @@ void main() {
 
       expect(find.text('Избранные'), findsOneWidget);
       expect(find.text('Все'), findsOneWidget);
-      expect(find.text('Университет'), findsOneWidget);
+      expect(find.text('Вуз'), findsOneWidget);
       expect(find.text('Партнёры'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
@@ -1510,7 +1513,7 @@ void main() {
           reason: 'институт должен быть выпадающим списком');
       await tester.tap(dropdowns.first);
       await tester.pumpAndSettle();
-      final iit = find.text('Институт информационных технологий');
+      final iit = find.text('ИИТ');
       expect(iit, findsOneWidget);
       await tester.tap(iit);
       await tester.pump();
@@ -2267,7 +2270,7 @@ void main() {
   });
 
   group('Сохранённое: анкеты', () {
-    testWidgets('пустое состояние на вкладке «Анкеты»', (tester) async {
+    testWidgets('пустое «Моё» без дублирующих переходов', (tester) async {
       final c = await container(
         profile: const StudentProfile(completed: true),
         cache: [samplePost()],
@@ -2278,13 +2281,11 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
-      // Док → «Сохранённое» → свитчер «Анкеты».
       await tester.tap(find.text('Моё').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Все ·').first);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Пока пусто'), findsOneWidget);
+      expect(find.textContaining('Все ·'), findsNothing);
+      expect(find.text('Открыть поиск'), findsOneWidget);
+      expect(find.text('Здесь пока пусто'), findsOneWidget);
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 

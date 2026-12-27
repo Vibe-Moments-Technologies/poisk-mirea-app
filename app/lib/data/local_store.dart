@@ -13,6 +13,7 @@ class StudentProfile {
     this.campus,
     this.institute,
     this.department,
+    this.direction,
     this.level,
     int? course,
     this.tags = const [],
@@ -26,6 +27,7 @@ class StudentProfile {
 
   /// Кафедра (КБ-2, КБ-11…): уточняет подбор внутри института.
   final String? department;
+  final String? direction;
   final String? level;
 
   /// Курс (1–6). Вычисляется из года поступления в номере группы
@@ -41,7 +43,7 @@ class StudentProfile {
     final today = now ?? DateTime.now();
     final course = courseFromGroup(group, now: today);
     if (course == null) return null;
-    return course * 2 - (today.month >= 9 || today.month == 1 ? 1 : 0);
+    return course * 2 - (today.month >= 9 ? 1 : 0);
   }
   final List<String> tags;
   final bool completed;
@@ -115,6 +117,7 @@ class StudentProfile {
     String? campus,
     String? institute,
     String? department,
+    String? direction,
     String? level,
     int? course,
     List<String>? tags,
@@ -136,6 +139,7 @@ class StudentProfile {
         group: clearGroup ? null : group ?? this.group,
         campus: clearCampus ? null : campus ?? this.campus,
         institute: clearInstitute ? null : institute ?? this.institute,
+        direction: clearGroup || clearDepartment ? null : direction ?? this.direction,
         department: clearDepartment ? null : department ?? this.department,
         level: clearLevel ? null : level ?? this.level,
         course: clearCourse ? null : course ?? this.course,
@@ -150,6 +154,7 @@ class StudentProfile {
         'group': group,
         'campus': campus,
         'institute': institute,
+        'direction': direction,
         'department': department,
         'level': level,
         'course': course,
@@ -166,6 +171,7 @@ class StudentProfile {
         group: j['group'] as String?,
         campus: j['campus'] as String?,
         institute: j['institute'] as String?,
+        direction: j['direction'] as String?,
         department: j['department'] as String?,
         level: j['level'] as String?,
         course: (j['course'] as num?)?.toInt(),
@@ -196,6 +202,9 @@ class LocalStore {
   LocalStore(this._prefs);
 
   final SharedPreferences _prefs;
+  Future<void> cacheGroups(List<dynamic> rows) => _prefs.setString('academic_groups', jsonEncode(rows));
+  List<dynamic> get cachedGroups => jsonDecode(_prefs.getString('academic_groups') ?? '[]') as List;
+
 
   static Future<LocalStore> open() async => LocalStore(await SharedPreferences.getInstance());
 
@@ -333,7 +342,7 @@ class LocalStore {
 
   // ---------- Сброс ----------
   Future<void> reset() async {
-    for (final k in [_kProfile, _kFavorites, _kViewed, _kPending, _kFeedCache, _kCatalog, _kSpotlight, _kOpenedForms]) {
+    for (final k in ['academic_groups', _kProfile, _kFavorites, _kViewed, _kPending, _kFeedCache, _kCatalog, _kSpotlight, _kOpenedForms]) {
       await _prefs.remove(k);
     }
   }

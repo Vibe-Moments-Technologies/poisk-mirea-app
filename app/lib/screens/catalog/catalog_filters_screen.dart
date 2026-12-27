@@ -150,7 +150,10 @@ class _CatalogFiltersScreenState extends ConsumerState<CatalogFiltersScreen> {
                 }, (v) => _set(_draft.copyWith(campus: v))),
                 const SizedBox(height: 16),
                 choice('Институт', _draft.institute, {
-                  for (final i in Catalogs.institutes) i.id: i.short,
+                  if (ref.watch(onboardingCatalogProvider).value case final catalog?)
+                    for (final i in catalog.institutes) i.code: i.short
+                  else
+                    for (final i in Catalogs.institutes) i.id: i.short,
                 }, (v) => _set(_draft.copyWith(institute: v))),
                 const SizedBox(height: 12),
                 const Text(

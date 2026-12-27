@@ -103,11 +103,11 @@ def seed(root):
             career = category in ('internship','vacancy')
             f=form('registration_forms' if ticket else 'application_forms',i,title,
                    'registration' if ticket else 'application',steps,days if career else days-1,
-                   success_text='Демонстрационный билет доступен в «Моё».' if ticket else 'Статус демозаявки доступен в «Моё».',
+                   success_text='Регистрация доступна в «Моё».' if ticket else 'Статус демозаявки доступен в «Моё».',
                    **({'capacity':limit} if ticket else {}))
             org=db.execute("select id from organizations where type=? order by id limit 1",('partner' if career else 'university_dept',)).fetchone()
             p=insert('posts','p'+str(i),post_id=f'DP{i:04d}',title=title,type=category,format=mode,
-                     author_name='Демо · ИКБ',status='published',form=f,organization=org[0] if org else '',
+                     author_name='Демо · ИКБ',status='published',form=f,issue_qr=ticket and i!=19,organization=org[0] if org else '',
                      description='**Демонстрация.** Это учебный пример. Используйте вымышленные данные.\n\n'+description,
                      published_at=date(-1),start_date=date(-1 if career else days),end_date=date(days) if career else date(days).replace('17:00','20:00'),
                      tags=[tag,'демо'],campuses=[] if mode=='online' else ['vernadsky78'],priority_weight=23-i)

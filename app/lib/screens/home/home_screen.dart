@@ -253,6 +253,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const SliverToBoxAdapter(
                   child: Center(child: Text('Пока нет рекомендаций')),
                 ),
+              if (!feed.loading)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(pad, 16, pad, 0),
+                    child: Material(
+                      color: colors.primaryContainer.withValues(alpha: .5),
+                      borderRadius: BorderRadius.circular(20),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                        leading: Icon(Icons.layers_outlined, color: colors.primary),
+                        title: const Text('Больше предложений', style: TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: const Text('Открыть весь каталог'),
+                        trailing: Icon(Icons.arrow_forward_rounded, color: colors.primary),
+                        onTap: _catalog,
+                      ),
+                    ),
+                  ),
+                ),
               const SliverToBoxAdapter(child: SizedBox(height: 32)),
             ],
           ),

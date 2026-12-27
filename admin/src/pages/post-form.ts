@@ -1,7 +1,7 @@
 import { loadContentTypes, sectionTitles } from '../content-types';
 import { pb, pbList, pbCreate, pbUpdate, fileUrl, fromDay, dayValue, fromDatetime, datetimeValue } from '../pb';
 import type { Post, Org, Form } from '../types';
-import { CAMPUSES, INSTITUTES, DIRECTIONS, FORMATS } from '../catalogs';
+import { CAMPUSES, educationOptions, FORMATS } from '../catalogs';
 import { esc, skeletonTable, mdToHtml, plural, compressImage } from '../ui';
 import { icon } from '../icons';
 import { toast } from '../dialog';
@@ -30,12 +30,17 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
 
   let post: Post | null = null;
   let orgs: Org[] = [];
+  let institutes, levels;
   let forms: Form[] = [];
   try {
     const o = await pbList<Org>('organizations', { sort: 'name' });
     orgs = o.items.filter((x) => x.type !== 'hidden' && x.type !== 'system');
-    forms = (await pbList<Form>('forms', {})).items;
     if (id) post = await pb<Post>(`/api/collections/posts/records/${id}`);
+    [institutes, levels] = await Promise.all([
+      educationOptions('institutes', post?.institutes ?? []),
+      educationOptions('levels', post?.directions ?? []),
+    ]);
+    forms = (await pbList<Form>('forms', {})).items;
   } catch (e) {
     el.innerHTML = `<h2>Пост</h2><div class="error">${esc((e as Error).message)}</div>`;
     return;
@@ -113,8 +118,8 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
         <label>Теги (через запятую)<input name="tags" value="${esc((post?.tags ?? []).join(', '))}" placeholder="карьера, it" /></label>
       </div>
       <fieldset><legend>Кампусы (пусто = все)</legend>${checks('campuses', CAMPUSES, post?.campuses)}</fieldset>
-      <fieldset><legend>Институты (пусто = все)</legend>${checks('institutes', INSTITUTES, post?.institutes)}</fieldset>
-      <fieldset><legend>Направления (пусто = все)</legend>${checks('directions', DIRECTIONS, post?.directions)}</fieldset>
+      <fieldset><legend>Институты (пусто = все)</legend>${checks('institutes', institutes, post?.institutes)}</fieldset>
+      <fieldset><legend>Уровни обучения (пусто = все)</legend>${checks('directions', levels, post?.directions)}</fieldset>
     </div>
 
     <div class="fsec"><div class="fs-title">Показ в ленте</div>
@@ -329,6 +334,7 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
   const respBlock = document.getElementById('resp-block')!;
   const segBtns = document.querySelectorAll<HTMLButtonElement>('#seg .seg-btn');
 
+  let issueQr = post?.issue_qr ?? false;
   const paintResp = () => {
     const isSurvey = contentTypes.some(t => t.code === typeSel.value && t.section === 'surveys');
     // Опрос → только анкета
@@ -346,16 +352,24 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
       const sel = eligible.find(f => f.id === current);
       respBlock.innerHTML = `
       <div class="callout" style="flex-direction:column;align-items:stretch;gap:10px">
-        <span>${isSurvey ? icon('clipboard', 18) + ' <b>Опрос</b> — студент заполнит её прямо в приложении.' : icon('clipboard', 18) + ' Заявки требуют решения организатора. При регистрации студент сразу получит билет.'}</span>
+        <span>${isSurvey ? icon('clipboard', 18) + ' <b>Опрос</b> — студент заполнит её прямо в приложении.' : icon('clipboard', 18) + ' Заявки требуют решения организатора. Регистрация сразу подтверждает участие.'}</span>
         <select id="form_sel">
           <option value="">${id || isOrgMember ? '— без анкеты —' : '— новая заявка с отбором (шаг 2) —'}</option>
-          ${!id && !isOrgMember && contentTypes.some(t=>t.code===typeSel.value && t.section==='events')?'<option value="new-registration" '+(current==='new-registration'?'selected':'')+'>— новая регистрация с билетом (шаг 2) —</option>':''}
+          ${!id && !isOrgMember && contentTypes.some(t=>t.code===typeSel.value && t.section==='events')?'<option value="new-registration" '+(current==='new-registration'?'selected':'')+'>— новая регистрация (шаг 2) —</option>':''}
           ${eligible.map((f) => `<option value="${f.id}" ${sel?.id === f.id ? 'selected' : ''}>${isSurvey?'Опрос':f.instant_registration?'Регистрация':'Заявка'} · ${esc(f.title)}${f.is_active ? '' : ' (неактивна)'}</option>`).join('')}
         </select>
         ${sel && !sel.is_active ? `<span class="hint warn">Выбранная анкета неактивна: включите её в соответствующем разделе — иначе опрос в приложении не откроется.</span>` : ''}
       </div>`;
       const selEl = document.getElementById('form_sel') as HTMLSelectElement;
 
+      if (sel?.instant_registration || current === 'new-registration') {
+        selEl.insertAdjacentHTML('afterend',
+          '<label><input id="issue-qr" type="checkbox"> Выдавать QR-билеты для входа</label>' +
+          '<span class="hint">Только для новых регистраций. Выданные билеты останутся действительными.</span>');
+        const qr = document.getElementById('issue-qr') as HTMLInputElement;
+        qr.checked = issueQr;
+        qr.onchange = () => { issueQr = qr.checked; };
+      }
       selEl.onchange = paintResp;
     } else {
       respBlock.innerHTML = `
@@ -430,6 +444,7 @@ export async function renderPostForm(el: HTMLElement, id: string | null) {
       organization: isOrgMember && myOrg ? myOrg : organization,
       author_name: organization ? '' : author_name,
       description: desc.value,
+      issue_qr: issueQr && !!document.getElementById("issue-qr"),
       form: formId && formId !== 'PENDING' ? formId : null,
       external_link,
       start_date: fromDay(str('start_date')),

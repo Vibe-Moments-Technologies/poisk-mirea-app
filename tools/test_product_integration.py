@@ -21,7 +21,7 @@ def call(path, method='GET', payload=None, token=None):
     request = urllib.request.Request(base + path, data=body, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
-            return response.status, json.load(response)
+            return response.status, {} if response.status == 204 else json.load(response)
     except urllib.error.HTTPError as error:
         return error.code, json.load(error)
 
@@ -48,6 +48,18 @@ for group_name in ('БИСО-02-23', 'DEMO-01-24', 'DEMO-02-25'):
     assert len(groups['items']) == 1, (group_name, groups)
     assert groups['items'][0]['institute_code'] == 'ikb'
     assert groups['items'][0]['level_code'] == 'bachelor'
+
+mapping=dict(name='DEMOIMPORT',institute_code='ikb',department='Кафедра',direction='Тест',level_code='bachelor')
+endpoint='/api/academic/import'
+denied(endpoint,'POST',{'rows':[mapping]},None)
+denied(endpoint,'POST',{'rows':[mapping,mapping]},super_token)
+def imported():
+    return ok('/api/collections/academic_groups/records?'+urllib.parse.urlencode({'filter':'name="DEMOIMPORT"'}))['items']
+assert not imported()
+for direction in ['Тест','Новое']:
+    ok(endpoint,'POST',{'rows':[{**mapping,'direction':direction}]},super_token)
+    assert imported()[0]['direction']==direction
+ok('/api/collections/academic_groups/records/'+imported()[0]['id'],'DELETE',None,super_token)
 
 type_row = ok('/api/collections/content_types/records', 'POST',
               {'code': type_code, 'title': 'Карьерная ярмарка', 'section': 'events', 'is_active': True}, super_token)
@@ -108,9 +120,9 @@ def create_form(source, kind, **extra):
         'title': 'Проверка', 'kind': kind, 'is_active': True,
         'definition': definition, **extra}, mod_auth['token'])
 
-def link(form):
+def link(form, qr=False):
     return ok('/api/collections/posts/records/'+post['id'], 'PATCH',
-              {'form': form['id']}, mod_auth['token'])
+              {'form': form['id'], 'issue_qr': qr}, mod_auth['token'])
 
 def answer(form):
     return {'form': form['id'], 'device_id': 'integration-'+suffix,
@@ -138,9 +150,12 @@ with ThreadPoolExecutor(max_workers=5) as pool:
 assert statuses.count(200)==1,statuses
 optional=create_form('registration_forms','registration',definition={'steps':[{'id':'ask','isMandatory':False,'answerFormat':{'type':'text'}}]})
 link(optional)
-assert ok(api+'registrations','POST',{**answer(optional),'answers':{}})['state']=='confirmed'
+plain=ok(api+'registrations','POST',{**answer(optional),'answers':{}})
+assert plain['state']=='confirmed' and not plain.get('ticket')
+denied(api+'registrations/check-in','POST',{'id':plain['id'],'ticket':'invalid'},mod_auth['token'])
+ok(api+'registrations/cancel','POST',{'id':plain['id'],'receipt':plain['receipt']})
 reg=create_form('registration_forms','registration',capacity=1)
-link(reg)
+link(reg, qr=True)
 denied(api+'registrations','POST',{**answer(reg),'answers':{}},None)
 r=ok(api+'registrations','POST',answer(reg))
 assert r['state']=='confirmed' and r['ticket']
@@ -154,6 +169,7 @@ with ThreadPoolExecutor(max_workers=5) as pool:
     results=list(pool.map(reserve,range(5)))
 assert sorted(c for c,_ in results)==[200,400,400,400,400],results
 r=next(data for code,data in results if code==200)
+link(reg, qr=False)
 scan={'id':r['id'],'ticket':r['ticket']}
 denied(api+'registrations/check-in','POST',scan,None)
 ok(api+'registrations/check-in','POST',scan,mod_auth['token'])

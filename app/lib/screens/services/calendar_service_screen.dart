@@ -24,12 +24,7 @@ class _CalendarServiceScreenState extends ConsumerState<CalendarServiceScreen> {
   late DateTime _month;
   DateTime? _selectedDay;
 
-  static const _tabs = <String>[
-    'Избранные',
-    'Все',
-    'Университет',
-    'Партнёры',
-  ];
+  static const _tabs = <String>['Избранные', 'Все', 'Вуз', 'Партнёры'];
 
   @override
   void initState() {
@@ -116,8 +111,11 @@ class _CalendarServiceScreenState extends ConsumerState<CalendarServiceScreen> {
                               ? 'Нет избранных событий с датами'
                               : 'Нет событий с датами',
                           textAlign: TextAlign.center,
-                          style: AppText.body
-                              .copyWith(color: AppColors.secondaryLight),
+                          style: AppText.body.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
                         ),
                       ),
                   ],
@@ -160,12 +158,16 @@ class _CalendarServiceScreenState extends ConsumerState<CalendarServiceScreen> {
       while (!cur.isAfter(last)) {
         final isStart = cur == start;
         final isEnd = cur == last;
-        map.putIfAbsent(cur, () => []).add(_DayEvent(
-              post: p,
-              showStart: isStart,
-              showEnd: isEnd && !isSingle,
-              singleDay: isSingle && isStart,
-            ));
+        map
+            .putIfAbsent(cur, () => [])
+            .add(
+              _DayEvent(
+                post: p,
+                showStart: isStart,
+                showEnd: isEnd && !isSingle,
+                singleDay: isSingle && isStart,
+              ),
+            );
         cur = cur.add(const Duration(days: 1));
       }
     }
@@ -173,7 +175,10 @@ class _CalendarServiceScreenState extends ConsumerState<CalendarServiceScreen> {
   }
 
   void _showDayEvents(
-      BuildContext context, DateTime day, List<_DayEvent> dayEvents) {
+    BuildContext context,
+    DateTime day,
+    List<_DayEvent> dayEvents,
+  ) {
     final seen = <String>{};
     final posts = <Post>[];
     for (final e in dayEvents) {
@@ -205,7 +210,12 @@ class _CalendarServiceScreenState extends ConsumerState<CalendarServiceScreen> {
             Expanded(
               child: ListView.separated(
                 controller: controller,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  0,
+                  16,
+                  16 + MediaQuery.viewPaddingOf(ctx).bottom,
+                ),
                 itemCount: posts.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (_, i) {
@@ -215,9 +225,8 @@ class _CalendarServiceScreenState extends ConsumerState<CalendarServiceScreen> {
                     selectedDay: day,
                     onTap: () {
                       Navigator.of(ctx).pop();
-                      Navigator.of(context).push(
-                        appRoute(context, PostDetailScreen(post: p)),
-                      );
+                      Navigator.of(context)
+                          .push(appRoute(context, PostDetailScreen(post: p)));
                     },
                   );
                 },
@@ -256,7 +265,7 @@ class _TabsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 40,
+      height: 48,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(
@@ -268,12 +277,15 @@ class _TabsBar extends StatelessWidget {
           final active = i == selected;
           final scheme = Theme.of(context).colorScheme;
           return ChoiceChip(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             label: Text(tabs[i]),
             selected: active,
             onSelected: (_) => onSelected(i),
             selectedColor: scheme.primary.withValues(alpha: 0.18),
             labelStyle: TextStyle(
-              color: active ? scheme.primary : AppColors.secondaryLight,
+              color: active
+                  ? scheme.primary
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: active ? FontWeight.w600 : FontWeight.w500,
             ),
             side: BorderSide(
@@ -340,70 +352,70 @@ class _MonthCalendar extends StatelessWidget {
         }
       },
       child: Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.separator(context)),
-      ),
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: onPrev,
-                visualDensity: VisualDensity.compact,
-              ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    '${_months[month.month - 1]} ${month.year}',
-                    style: AppText.headline,
-                  ),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: AppColors.separator(context)),
+        ),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_left_rounded),
+                  onPressed: onPrev,
+                  visualDensity: VisualDensity.compact,
                 ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: onNext,
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              for (final w in _weekdays)
                 Expanded(
                   child: Center(
                     child: Text(
-                      w,
-                      style: AppText.caption.copyWith(
-                        color: AppColors.secondaryLight,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      '${_months[month.month - 1]} ${month.year}',
+                      style: AppText.headline,
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          for (var r = 0; r < rows; r++)
+                IconButton(
+                  icon: const Icon(Icons.chevron_right_rounded),
+                  onPressed: onNext,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
             Row(
               children: [
-                for (var c = 0; c < 7; c++)
+                for (final w in _weekdays)
                   Expanded(
-                    child: _buildCell(
-                      context,
-                      r * 7 + c,
-                      startOffset,
-                      daysInMonth,
+                    child: Center(
+                      child: Text(
+                        w,
+                        style: AppText.caption.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
               ],
             ),
-        ],
-      ),
+            const SizedBox(height: 6),
+            for (var r = 0; r < rows; r++)
+              Row(
+                children: [
+                  for (var c = 0; c < 7; c++)
+                    Expanded(
+                      child: _buildCell(
+                        context,
+                        r * 7 + c,
+                        startOffset,
+                        daysInMonth,
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -424,7 +436,8 @@ class _MonthCalendar extends StatelessWidget {
     final hasEvents = markers.isNotEmpty;
     final startCount = markers.where((m) => m.showStart || m.singleDay).length;
     final endCount = markers.where((m) => m.showEnd).length;
-    final isSelected = selectedDay != null &&
+    final isSelected =
+        selectedDay != null &&
         selectedDay!.year == day.year &&
         selectedDay!.month == day.month &&
         selectedDay!.day == day.day;
@@ -452,7 +465,8 @@ class _MonthCalendar extends StatelessWidget {
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                 color: hasEvents
                     ? scheme.onSurface
-                    : AppColors.secondaryLight.withValues(alpha: 0.7),
+                    : Theme.of(context).colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.7),
               ),
             ),
             const SizedBox(height: 4),
@@ -493,10 +507,10 @@ class _MonthCalendar extends StatelessWidget {
   }
 
   static Widget _dot(Color color) => Container(
-        width: 6,
-        height: 6,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
+    width: 6,
+    height: 6,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
 }
 
 class _Legend extends StatelessWidget {
@@ -507,37 +521,34 @@ class _Legend extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _item(const Color(0xFF34C759), 'начало'),
+        _item(context, const Color(0xFF34C759), 'начало'),
         const SizedBox(width: 16),
-        _item(const Color(0xFFFF3B30), 'окончание'),
+        _item(context, const Color(0xFFFF3B30), 'окончание'),
       ],
     );
   }
 
-  static Widget _item(Color color, String label) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style:
-                AppText.caption.copyWith(color: AppColors.secondaryLight),
-          ),
-        ],
-      );
+  static Widget _item(BuildContext context, Color color, String label) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 6),
+      Text(
+        label,
+        style: AppText.caption.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ],
+  );
 }
 
 class _EventTile extends StatelessWidget {
-  const _EventTile({
-    required this.post,
-    required this.onTap,
-    this.selectedDay,
-  });
+  const _EventTile({required this.post, required this.onTap, this.selectedDay});
   final Post post;
   final VoidCallback onTap;
   final DateTime? selectedDay;
@@ -596,16 +607,18 @@ class _EventTile extends StatelessWidget {
                       Text(
                         dateText,
                         style: AppText.caption.copyWith(
-                          color: dateColor ?? AppColors.secondaryLight,
+                          color:
+                              dateColor ??
+                              Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
-                color: AppColors.secondaryLight,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ],
           ),

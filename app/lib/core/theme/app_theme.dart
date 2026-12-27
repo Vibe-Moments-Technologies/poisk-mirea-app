@@ -225,7 +225,8 @@ ThemeData buildAppTheme(Brightness brightness) {
     // тёмной теме тап по карточке вспыхивал белым пятном.
     splashFactory: InkRipple.splashFactory,
     appBarTheme: AppBarTheme(
-      backgroundColor: Colors.transparent,
+      backgroundColor: dark ? AppColors.bgDark : AppColors.bgLight,
+      titleTextStyle: AppText.headline.copyWith(color:scheme.onSurface),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       centerTitle: false,
