@@ -8,16 +8,16 @@
       "developerName": "Vibe Moments Technologies",
       "localizedDescription": "События, карьерные возможности и опросы для студентов РТУ МИРЭА.",
       "iconURL": "https://raw.githubusercontent.com/Vibe-Moments-Technologies/poisk-mirea-app/main/app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png",
-      "version": "26.0.0-dev.2",
-      "versionDate": "2026-12-24T11:34:11.869332+00:00",
+      "version": "26.0.0-dev.3",
+      "versionDate": "2026-12-27T15:00:55.582618+00:00",
       "channel": "dev",
-      "build": 1798111335,
-      "commitSHA": "313aa3a0454c7589aa71e96a9963d76794e6cdaf",
+      "build": 1798381696,
+      "commitSHA": "3b9a0ba490f208018600b8b91cf046e6ea53fff4",
       "tintColor": "0A84FF",
       "bundleIdentifier": "ru.mirea.poisk",
       "downloadURL": "https://github.com/Vibe-Moments-Technologies/poisk-mirea-app/releases/download/preview/poisk-mirea-preview.ipa",
-      "size": 13172058,
-      "sha256": "f7492aaa75fa2aec6417d09cb40b108ab69ac2bfe632ab33e6690c4cdd1d8a21"
+      "size": 11395675,
+      "sha256": "e878359830d2c6c3872eef0c4889ae7048e4a7812284b51e3cd094995525537b"
     }
   ]
 }
