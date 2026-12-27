@@ -14,6 +14,7 @@ import 'package:mirea_career/data/form_history.dart';
 import 'package:mirea_career/data/local_store.dart';
 import 'package:mirea_career/data/metrics.dart';
 import 'package:mirea_career/data/models.dart';
+import 'package:mirea_career/screens/post/post_detail_screen.dart';
 import 'package:mirea_career/data/posts_repo.dart';
 import 'package:mirea_career/screens/favorites/favorites_screen.dart';
 import 'package:mirea_career/screens/form/form_screen.dart';
@@ -1978,7 +1979,28 @@ void main() {
       expect(frameworkErrors, isEmpty, reason: '$frameworkErrors');
     });
 
-    testWidgets('детали: кнопка действия видна без прокрутки', (tester) async {
+    testWidgets('архивное событие не предлагает регистрацию', (tester) async {
+      final c = await container(profile: const StudentProfile(completed: true));
+      addTearDown(c.dispose);
+      final post = Post.tryParse(samplePost(
+        endDate: DateTime.now().subtract(const Duration(hours: 1)),
+        externalLink: 'https://example.com/apply',
+        form: {
+          'id': 'apply',
+          'title': 'Заявка',
+          'kind': 'application',
+          'definition': {'steps': []},
+        },
+      ))!;
+      expect(post.form, isNotNull);
+      await tester.pumpWidget(wrap(c, PostDetailScreen(post: post)));
+      await tester.pumpAndSettle();
+      expect(find.text('Завершилось сегодня'), findsOneWidget);
+      expect(find.text('Подать заявку'), findsNothing);
+      expect(find.text('Перейти к регистрации'), findsNothing);
+    });
+
+    testWidgets('детали: кнопка действия закреплена снизу', (tester) async {
       final c = await container(
         profile: const StudentProfile(completed: true),
         cache: [
@@ -1999,9 +2021,10 @@ void main() {
 
       final button = find.text('Перейти к регистрации');
       expect(button, findsOneWidget);
-      // Кнопка стоит в потоке сразу за блоком организатора — выше длинного
-      // описания, поэтому видна на первом экране без прокрутки.
       final bottom = tester.getBottomLeft(button).dy;
+      await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(button).dy, bottom);
       expect(bottom, lessThanOrEqualTo(tester.view.physicalSize.height /
               tester.view.devicePixelRatio +
           1));

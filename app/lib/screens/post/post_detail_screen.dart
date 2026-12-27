@@ -112,7 +112,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     );
     final urgent = urgencyLabel(post.deadline);
     final past = pastLabel(post.endDate);
-    final hasAction = form != null || link.isNotEmpty;
+    final hasAction =
+        formFinished || (post.isActual && (form != null || link.isNotEmpty));
     return Scaffold(
       body: SafeArea(
         bottom: false,
