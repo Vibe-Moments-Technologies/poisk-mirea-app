@@ -19,7 +19,7 @@ dependencies:
   # Папки приложения на устройстве (история анкет: form_history.json
   # в getApplicationSupportDirectory).
   path_provider: ^2.1.5
-  appmetrica_plugin: ^4.1.0
+  appmetrica_plugin: ^5.0.0
   sentry_flutter: ^9.30.1
   shared_preferences: ^2.5.5
   url_launcher: ^6.3.2
