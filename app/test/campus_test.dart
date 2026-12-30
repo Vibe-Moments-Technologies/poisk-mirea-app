@@ -1,3 +1,5 @@
+import 'package:mirea_career/core/widgets/survey_card.dart';
+import 'package:mirea_career/data/app_http_client.dart';
 import 'package:mirea_career/core/widgets/post_card.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mirea_career/screens/form/participation_screen.dart';
@@ -29,6 +31,54 @@ FormSubmission entry(
 );
 
 void main() {
+  testWidgets('Фоновая иллюстрация опроса не меняет высоту карточки', (
+    tester,
+  ) async {
+    final c = await fixture.container(
+      profile: const StudentProfile(completed: true),
+    );
+    addTearDown(c.dispose);
+    for (final brightness in Brightness.values) {
+      double? height;
+      for (final url in [null, 'https://example.test/cover.png']) {
+        await tester.pumpWidget(
+          fixture.wrap(
+            c,
+            Scaffold(
+              body: Theme(
+                data: ThemeData(brightness: brightness),
+                child: SizedBox(
+                  width: 320,
+                  child: SurveyCard(
+                    form: FormDefinition(
+                      id: 'survey',
+                      title: 'Как улучшить ленту?',
+                      definition: const {},
+                      kind: 'survey',
+                      imageUrl: url,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final size = tester.getSize(find.byType(SurveyCard));
+        height ??= size.height;
+        expect(size.height, height);
+        if (url == null) {
+          expect(find.byType(AppNetworkImage), findsNothing);
+        } else {
+          expect(tester.getSize(find.byType(AppNetworkImage)), size);
+          expect(
+            tester.widget<Text>(find.text('Как улучшить ленту?')).style?.color,
+            Colors.white,
+          );
+        }
+      }
+    }
+  });
+
   testWidgets(
     'A full event hides registration fields and allows a seat check',
     (tester) async {

@@ -379,9 +379,10 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
         <div class="fsec"><div class="fs-title">Карточка опроса</div>
           <label>Автор (кто проводит опрос)<input id="f-author" value="${esc(form?.author_name ?? '')}" placeholder="Например: Карьерный центр РТУ МИРЭА" />
             <span class="hint">Показывается в карточке опроса вместо организации.</span></label>
-          <label>Картинка в ленте (jpg/png/webp) — можно перетащить файл сюда<input id="f-image" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" /></label>
-          ${form?.image ? `<img class="cover-prev" src="${esc(fileUrl('surveys', form.id, form.image) ?? '')}" />` : ''}
-          <span class="hint">Без картинки приложение покажет свою заглушку для опросов.</span>
+          <label>Фон карточки · необязательно<input id="f-image" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp" /></label>
+          <span class="hint">Без файла карточка однотонная. Для фона подойдёт JPG, PNG или WebP 16:9 с рисунком справа. Заголовок и затемнение добавит приложение.</span>
+          ${form?.image ? `<img id="f-cover" class="cover-prev" alt="Текущий фон" src="${esc(fileUrl('surveys', form.id, form.image) ?? '')}" />
+            <label class="row-inline"><input type="checkbox" id="f-clear-cover" /> Убрать фон при сохранении</label>` : ''}
         </div>
       </div>
       <div class="fsec"><div class="fs-title">Завершение</div>
@@ -424,7 +425,19 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
       };
     // drag&drop картинки опроса
     const fImg = document.getElementById('f-image') as HTMLInputElement | null;
+    const clearCover = document.getElementById('f-clear-cover') as HTMLInputElement | null;
     if (fImg) {
+      if (clearCover) {
+        const cover = document.getElementById('f-cover')!;
+        clearCover.onchange = () => {
+          if (clearCover.checked) fImg.value = '';
+          cover.hidden = clearCover.checked;
+        };
+        fImg.onchange = () => {
+          if (fImg.files?.length) clearCover.checked = false;
+          cover.hidden = clearCover.checked || !!fImg.files?.length;
+        };
+      }
       fImg.addEventListener('dragover', (ev) => {
         ev.preventDefault();
         fImg.classList.add('drop-on');
@@ -442,6 +455,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
         const dt = new DataTransfer();
         dt.items.add(f);
         fImg.files = dt.files;
+        fImg.dispatchEvent(new Event('change'));
         toast('Картинка выбрана');
       });
     }
@@ -847,6 +861,7 @@ async function editForm(el: HTMLElement, form: Form | null, done: () => void, co
             payload.is_active = (document.getElementById('f-active') as HTMLInputElement).checked;
             payload.one_response_per_device = (document.getElementById('f-once') as HTMLInputElement).checked;
             Object.assign(payload, surveyFields());
+            if (key === 'survey' && clearCover?.checked) payload.image = '';
           }
           await pbUpdate(view.source, form.id, payload);
           await uploadFormImage(form.id);
